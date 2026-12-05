@@ -97,10 +97,7 @@ export function toast(message, iconName = 'wave') {
   toastHost ||= $('#toasts');
   const node = h('div.toast', null, icon(iconName), h('span', null, message));
   toastHost.append(node);
-  setTimeout(() => {
-    node.classList.add('is-out');
-    node.addEventListener('animationend', () => node.remove(), { once: true });
-  }, 2200);
+  setTimeout(() => node.remove(), 2400);
 }
 
 /** Fetch JSON, throwing on a non-2xx so callers can catch in one place. */

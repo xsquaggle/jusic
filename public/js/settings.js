@@ -12,12 +12,6 @@ const HEADPHONES = /headphone|headset|earphone|earbud|buds|airpods|arctis|hyperx
 
 const fill = (node, ...children) => node.replaceChildren(...children.flat().filter(Boolean));
 
-function pop(node) {
-  node.classList.remove('is-pop');
-  void node.offsetWidth;
-  node.classList.add('is-pop');
-}
-
 /** @param {{focus?: 'output'|'eq'}} options Which section to open at. */
 export async function openSettings({ focus = 'output' } = {}) {
   const outputBody = h('div');
@@ -32,7 +26,7 @@ export async function openSettings({ focus = 'output' } = {}) {
     h('div.modal-actions', null, h('button.pill.pill--primary', { onclick: closeModal }, 'Done')),
   );
   if (focus === 'eq') {
-    setTimeout(() => equalizer.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 60);
+    setTimeout(() => equalizer.scrollIntoView({ block: 'nearest' }), 0);
   }
 
   async function render() {
@@ -106,7 +100,7 @@ export async function openSettings({ focus = 'output' } = {}) {
         h('span.device-check', null, on ? icon('check') : null),
       );
       row.addEventListener('click', async () => {
-        if (on) { pop(row); return; }
+        if (on) return;
         try {
           await chooseOutput(id);
           toast(`Playing through ${outputName(id)}`, iconName);

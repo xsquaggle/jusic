@@ -8,7 +8,6 @@
  */
 
 import { api, clamp } from './util.js';
-import { glideAccent } from './fx.js';
 
 const THUMB_SIZE = 224;
 const haveThumb = new Set();      // art filenames with a cached thumbnail
@@ -247,30 +246,64 @@ export async function paletteFor(artName) {
 
 const DEFAULT_ACCENT = [139, 92, 246];
 const DEFAULT_SECOND = [56, 189, 248];
-let ambientSlot = 0;
 
-/** Repaint the accent colour and the blurred backdrop for a track. */
+let themedArt;          // the cover the theme was last painted from
+let themeToken = 0;     // guards against a slow cover landing after a newer one
+
+/**
+ * Switch the accent colours in one step. Changing a variable on the root
+ * restyles the whole page, so it happens once per track, never per frame.
+ */
+function setAccent(a, b) {
+  const root = document.documentElement.style;
+  const first = a.join(' ');
+  const second = b.join(' ');
+  if (root.getPropertyValue('--accent-rgb') !== first) root.setProperty('--accent-rgb', first);
+  if (root.getPropertyValue('--accent-2-rgb') !== second) root.setProperty('--accent-2-rgb', second);
+}
+
+/**
+ * The room behind the panels: the cover drawn once into a 96x60 canvas,
+ * blurred and darkened as it is drawn. CSS stretches it to the window, and
+ * stretching a tiny image is itself a soft blur, so the result looks like the
+ * old full-window blur without the compositor redoing a 90px blur every frame.
+ */
+function paintAmbient(img) {
+  const canvas = document.getElementById('ambient-art');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const { width, height } = canvas;
+  ctx.clearRect(0, 0, width, height);
+  ctx.filter = 'blur(7px) saturate(190%) brightness(55%)';
+  // Overdraw well past every edge so the blur never pulls in empty pixels.
+  const side = Math.max(width, height) * 1.6;
+  ctx.drawImage(img, (width - side) / 2, (height - side) / 2, side, side);
+  ctx.filter = 'none';
+  canvas.classList.add('is-on');
+}
+
+/** Repaint the accent colours and the backdrop for a track. */
 export async function applyTheme(track) {
-  const layers = document.querySelectorAll('.ambient-art');
+  const art = track?.art || null;
+  if (art === themedArt) return;        // same cover (or still none): nothing to redo
+  themedArt = art;
+  const token = ++themeToken;
 
-  if (!track || !track.art) {
-    glideAccent(DEFAULT_ACCENT, DEFAULT_SECOND);
-    layers.forEach((layer) => layer.classList.remove('is-on'));
+  if (!art) {
+    setAccent(DEFAULT_ACCENT, DEFAULT_SECOND);
+    document.getElementById('ambient-art')?.classList.remove('is-on');
     return;
   }
 
-  const url = `url("${thumbUrl(track.art)}")`;
-  const incoming = layers[ambientSlot % layers.length];
-  const outgoing = layers[(ambientSlot + 1) % layers.length];
-  ambientSlot++;
+  const [palette, img] = await Promise.all([
+    paletteFor(art),
+    loadImage(thumbUrl(art)).catch(() => null),
+  ]);
+  if (token !== themeToken) return;
 
-  incoming.style.setProperty('--art', url);
-  incoming.classList.add('is-on');
-  outgoing.classList.remove('is-on');
-
-  const palette = await paletteFor(track.art);
-  if (!palette) return;
-  glideAccent(palette.color, palette.palette?.[0] || DEFAULT_SECOND);
+  if (palette) setAccent(palette.color, palette.palette?.[0] || DEFAULT_SECOND);
+  else themedArt = undefined;           // still being worked out: let the next render retry
+  if (img) paintAmbient(img);
 }
 
 /** Set a CSS background-image variable on an element, if there is art for it. */

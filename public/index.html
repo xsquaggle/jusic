@@ -12,11 +12,6 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="manifest" href="site.webmanifest">
 <link rel="stylesheet" href="styles.css">
-<!-- Inter is a nicety, not a dependency: loaded without blocking paint so the
-     app starts instantly offline and falls back to the system UI font. -->
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" media="print" onload="this.media='all'"
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
 </head>
 <body>
 
@@ -61,19 +56,18 @@
   <symbol id="i-power" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 3.5v8"/><path d="M7.4 6.6a7.5 7.5 0 1 0 9.2 0"/></symbol>
 </svg>
 
-<div id="ambient" aria-hidden="true" data-beat>
-  <div class="ambient-art"></div>
-  <div class="ambient-art ambient-art--next"></div>
+<!-- The room behind the panels: a tiny, pre-blurred copy of the cover, stretched
+     to fill the window, with the accent wash on top. Drawn once per track. -->
+<div id="ambient" aria-hidden="true">
+  <canvas class="ambient-art" id="ambient-art" width="96" height="60"></canvas>
   <div class="ambient-wash"></div>
-  <div class="ambient-pulse"></div>
-  <div class="ambient-grain"></div>
 </div>
 
 <div class="app" id="app">
 
   <aside class="sidebar" id="sidebar">
     <div class="brand">
-      <span class="brand-mark" data-beat><span class="brand-bar"></span><span class="brand-bar"></span><span class="brand-bar"></span><span class="brand-bar"></span></span>
+      <span class="brand-mark"><span class="brand-bar"></span><span class="brand-bar"></span><span class="brand-bar"></span><span class="brand-bar"></span></span>
       <span class="brand-name">jusic</span>
     </div>
 
@@ -160,9 +154,8 @@
     </div>
 
     <div class="rail-pane is-active" id="pane-now">
-      <div class="np-art-wrap" data-beat>
+      <div class="np-art-wrap">
         <div class="np-art" id="np-art"><div class="np-art-empty"><svg class="ic"><use href="#i-disc"/></svg></div></div>
-        <canvas class="np-viz" id="viz"></canvas>
       </div>
       <div class="np-info">
         <h2 class="np-title" id="np-title">Nothing playing</h2>
@@ -188,7 +181,7 @@
   </aside>
 </div>
 
-<footer class="playbar" id="playbar" data-beat>
+<footer class="playbar" id="playbar">
   <div class="pb-seek" id="pb-seek">
     <div class="pb-seek-buffer" id="pb-buffer"></div>
     <div class="pb-seek-fill" id="pb-fill"><i class="pb-seek-knob"></i></div>
@@ -219,7 +212,6 @@
 
     <div class="pb-extras">
       <button class="icon-btn toggle" id="btn-eq" title="Equalizer (.)"><svg class="ic"><use href="#i-eq"/></svg></button>
-      <button class="icon-btn toggle" id="btn-viz" title="Visualizer"><svg class="ic"><use href="#i-wave"/></svg></button>
       <div class="vol">
         <button class="icon-btn" id="btn-mute" title="Mute (M)"><svg class="ic"><use href="#i-vol"/></svg></button>
         <div class="vol-track" id="vol-track"><div class="vol-fill" id="vol-fill"><i></i></div><span class="vol-tip" id="vol-tip">85%</span></div>

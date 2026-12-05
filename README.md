@@ -17,6 +17,20 @@ live connection to the page, so when the last window closes it shuts itself
 down about ten seconds later. There is also a **Quit jusic** button at the
 bottom of the sidebar.
 
+### Light on your PC
+
+jusic is meant to sit on a second monitor while you game. Nothing on screen
+moves unless you touch it: there is no visualizer, no animated background and
+no looping animation anywhere, so the window draws nothing at all while it's
+idle and only the seek bar and clock (a few small repaints a second) while
+music plays. The colours still follow whatever is playing: each cover sets the
+accent colour and the tinted backdrop, worked out once per track.
+
+The audio side is just as quiet. With the equalizer off, songs play straight
+from the browser's media player. With it on, the audio graph uses large
+buffers (fewer wake-ups, fewer dropouts when a game is hammering the CPU) and
+goes to sleep a few seconds after you pause.
+
 ### Other ways to start it
 
 ```bash
@@ -43,8 +57,8 @@ PNGs the browser uses for the window and taskbar.
 
 Click any track to play it. The left rail switches between your whole library,
 favorites, recently played, most played, eras, sessions and your own playlists.
-The panel on the right shows what is playing, a spectrum display, file details,
-and the up-next queue — drag queue entries to reorder them.
+The panel on the right shows what is playing, file details, and the up-next
+queue — drag queue entries to reorder them.
 
 Right-click a track (or use the **···** button) for play next, add to queue,
 add to a playlist, set its era, jump to its era or session, reveal the file in
@@ -70,11 +84,11 @@ sets the era of whatever is playing.
 Ten bands, a preamp, and eight presets, at the bottom of **Settings** or
 straight from the slider button in the playbar (`.`). Drag a band, scroll on
 it, or use the arrow keys; double-click to zero it. The curve above the faders
-shows what you are doing, with the music's own spectrum drifting behind it.
+shows what you are doing.
 
-It sits before the visualizer, so the bars show the sound as it actually leaves
-the app. The switch bypasses everything without losing your curve, and boosting
-a lot of bands can clip — pull the preamp down a couple of dB when it does.
+The switch bypasses everything without losing your curve: when it's off, the
+sound is routed around the bands entirely. Boosting a lot of bands can clip —
+pull the preamp down a couple of dB when it does.
 
 ### Audio output
 
@@ -145,10 +159,16 @@ settings live in `data/state.json`.
 Deleting `data/` loses those but nothing else — the next start rebuilds the
 library from your files.
 
-`data/window` is the browser profile the app window uses. Keeping it separate
-from your normal browsing means jusic gets its own taskbar entry and remembers
-its own window size, at the cost of roughly 120 MB. Delete it any time; it is
-rebuilt on the next launch, and the window simply reverts to its default size.
+The app window uses a browser profile of its own, in
+`%LOCALAPPDATA%\jusic\window`. Keeping it separate from your normal browsing
+means jusic gets its own taskbar entry and remembers its own window size and
+speakers. It lives outside this folder on purpose: if this folder is synced
+(OneDrive's Documents, say), everything the browser writes would otherwise be
+uploaded while you listen. An older `data/window` is moved there automatically
+on the next launch. Delete the profile any time; it is rebuilt on the next
+launch, and the window simply reverts to its default size. The window is
+started with the browser's background downloads, extensions and sync switched
+off, and songs are never copied into its cache.
 `data/jusic.log` is where the hidden server writes its output — worth a look if
 the app ever fails to start.
 

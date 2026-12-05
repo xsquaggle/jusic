@@ -5,7 +5,7 @@
 
 import { shuffled, toast, clamp } from './util.js';
 import { store, notePlay, setResume, setSetting } from './store.js';
-import { createEq } from './eq.js';
+import { connectEq, eq, onEqChange } from './eq.js';
 
 const audio = document.getElementById('audio');
 
@@ -26,31 +26,32 @@ export const upNext = () => player.order.slice(player.cursor + 1).map((i) => pla
 
 /* ------------------------------------------------------------- web audio --- */
 
+/*
+ * A Web Audio graph exists only for the equaliser. With the EQ off, the <audio>
+ * element plays straight to the output like any other media player, and no
+ * extra audio thread runs. Once built, the graph is suspended whenever playback
+ * has been paused for a few seconds, so a paused jusic costs nothing.
+ */
 let ctx = null;
-let analyser = null;
 let graphFailed = false;   // Web Audio unavailable, so the element plays directly
 let sinkId = '';           // chosen output device; '' is the system default
 let routing = null;        // a pending move of the graph onto `sinkId`
+let suspendTimer = 0;
 
 /**
- * Built on the first user-initiated play, as autoplay policy requires.
+ * Built on the first user-initiated play with the equaliser on, as autoplay
+ * policy requires.
  * @returns {?Promise} settles once the graph is on the chosen device; await it
  *   before starting playback so the first notes don't come out of the wrong one.
  */
 function ensureGraph() {
-  if (ctx || graphFailed) return routing;
+  if (ctx || graphFailed || !eq().on) return routing;
   try {
-    ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const src = ctx.createMediaElementSource(audio);
-    analyser = ctx.createAnalyser();
-    analyser.fftSize = 512;
-    analyser.smoothingTimeConstant = 0.82;
-    // The equaliser sits before the analyser, so the bars show the sound as
-    // it actually leaves the app.
-    const eq = createEq(ctx);
-    src.connect(eq.input);
-    eq.output.connect(analyser);
-    analyser.connect(ctx.destination);
+    // 'playback' lets the browser use bigger audio buffers than the default
+    // low-latency ones: fewer wake-ups, less CPU, and fewer dropouts when a
+    // game is busy with the rest of the machine. Latency is irrelevant here.
+    ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'playback' });
+    connectEq(ctx.createMediaElementSource(audio));
     // Constructing the context with { sinkId } would be tidier, but for a device
     // that has since been unplugged it silently stays suspended - no sound at all.
     // setSinkId rejects instead, so a vanished device falls back to the default.
@@ -63,38 +64,58 @@ function ensureGraph() {
         .finally(() => { routing = null; });
     }
   } catch (err) {
-    console.warn('visualizer unavailable', err);
+    console.warn('equalizer unavailable', err);
     ctx = null;
-    analyser = null;
     graphFailed = true;
   }
   return routing;
 }
 
-export const getAnalyser = () => analyser;
+/** Everything that starts sound goes through here, so the graph is awake first. */
+async function startPlayback() {
+  clearTimeout(suspendTimer);
+  const routed = ensureGraph();
+  if (routed) await routed;
+  if (ctx?.state === 'suspended') await ctx.resume().catch(() => {});
+  return audio.play();
+}
+
+/** Let the audio thread sleep once playback has been paused for a while. */
+function scheduleSuspend() {
+  clearTimeout(suspendTimer);
+  if (!ctx) return;
+  suspendTimer = setTimeout(() => {
+    if (ctx && audio.paused && ctx.state === 'running') ctx.suspend().catch(() => {});
+  }, 4000);
+}
+
+// Switching the equaliser on mid-song builds the graph there and then; while
+// paused it waits for the next play.
+onEqChange((state) => {
+  if (state.on && !ctx && !audio.paused) {
+    const routed = ensureGraph();
+    Promise.resolve(routed).then(() => ctx?.resume()).catch(() => {});
+  }
+});
 
 /**
  * Send playback to an output device ('' for the system default).
  *
- * Once the visualizer's graph has captured the <audio> element, its sound only
+ * Once the equaliser's graph has captured the <audio> element, its sound only
  * reaches the speakers through the AudioContext, and Edge rejects setSinkId on
- * the captured element with AbortError. So the context is the one to switch.
+ * the captured element with AbortError. So then the context is the one to
+ * switch; before that, the element itself.
  */
 export async function setOutputDevice(id) {
   const next = id || '';
   if (ctx) {
     if (typeof ctx.setSinkId !== 'function') {
-      throw new Error('this browser can’t switch outputs while the visualizer is running');
+      throw new Error('this browser can’t switch outputs while the equalizer is on');
     }
     if (routing) await routing;
     await ctx.setSinkId(next);
-  } else if (graphFailed) {
-    await audio.setSinkId(next);
   } else {
-    // Nothing has played yet, so there is no graph to move. Check the device is
-    // really there now, so a bad choice fails here rather than silently later;
-    // the graph picks it up when playback starts.
-    await new Audio().setSinkId(next);
+    await audio.setSinkId(next);
   }
   sinkId = next;
 }
@@ -143,12 +164,9 @@ async function loadAndPlay(track, { startTime = 0, autoplay = true } = {}) {
   emit('track');
 
   if (!autoplay) return;
-  const routed = ensureGraph();
-  if (routed) await routed;
-  if (ctx?.state === 'suspended') await ctx.resume();
 
   try {
-    await audio.play();
+    await startPlayback();
   } catch (err) {
     if (token !== playToken || err.name === 'AbortError') return;
     console.warn('playback failed', err);
@@ -192,10 +210,7 @@ export async function toggle() {
     return;
   }
   if (audio.paused) {
-    const routed = ensureGraph();
-    if (routed) await routed;
-    if (ctx?.state === 'suspended') await ctx.resume();
-    try { await audio.play(); } catch { /* interrupted by another load */ }
+    try { await startPlayback(); } catch { /* interrupted by another load */ }
   } else {
     audio.pause();
   }
@@ -210,7 +225,7 @@ export function next(auto = false) {
 
   if (auto && store.settings.repeat === 'one') {
     audio.currentTime = 0;
-    audio.play().catch(() => {});
+    startPlayback().catch(() => {});
     return;
   }
 
@@ -234,7 +249,7 @@ export function next(auto = false) {
 export function prev() {
   if (audio.currentTime > 3.5 || player.cursor <= 0) {
     audio.currentTime = 0;
-    if (audio.paused) audio.play().catch(() => {});
+    if (audio.paused) startPlayback().catch(() => {});
     return;
   }
   player.cursor--;
@@ -323,8 +338,19 @@ export function clearQueue() {
 
 /* ------------------------------------------------------------- lifecycle --- */
 
-audio.addEventListener('play', () => { document.body.classList.add('is-playing'); emit('playing'); });
-audio.addEventListener('pause', () => { document.body.classList.remove('is-playing'); emit('playing'); });
+audio.addEventListener('play', () => {
+  // Safety net for anything that starts the element directly.
+  clearTimeout(suspendTimer);
+  if (ctx?.state === 'suspended') ctx.resume().catch(() => {});
+  document.body.classList.add('is-playing');
+  emit('playing');
+});
+audio.addEventListener('pause', () => {
+  document.body.classList.remove('is-playing');
+  emit('playing');
+  scheduleSuspend();
+  rememberPosition();
+});
 audio.addEventListener('ended', () => next(true));
 audio.addEventListener('timeupdate', () => emit('time'));
 audio.addEventListener('progress', () => emit('buffer'));
@@ -338,16 +364,18 @@ audio.addEventListener('error', () => {
   if (player.cursor < player.order.length - 1) setTimeout(() => next(true), 600);
 });
 
-// Remember where we were, so a reload can offer to pick it back up.
-setInterval(() => {
+/**
+ * Remember where we were, so the next launch can offer to pick it back up.
+ * Saved on pause, when the window closes, and every 30 seconds in between as
+ * a fallback. (It used to be every 5 seconds, which rewrote the whole state
+ * file, inside OneDrive, twelve times a minute for as long as music played.)
+ */
+function rememberPosition({ closing = false } = {}) {
   const track = current();
-  if (track && !audio.paused && audio.currentTime > 5) setResume(track.id, audio.currentTime);
-}, 5000);
-
-window.addEventListener('beforeunload', () => {
-  const track = current();
-  if (track && audio.currentTime > 5) setResume(track.id, audio.currentTime);
-});
+  if (track && audio.currentTime > 5) setResume(track.id, audio.currentTime, { closing });
+}
+setInterval(() => { if (!audio.paused) rememberPosition(); }, 30000);
+window.addEventListener('pagehide', () => rememberPosition({ closing: true }));
 
 /**
  * Restore a track at a saved position without starting playback.

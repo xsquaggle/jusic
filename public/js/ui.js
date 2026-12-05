@@ -6,7 +6,6 @@ import {
   addToPlaylist, createPlaylist, renamePlaylist, deletePlaylist, removeFromPlaylist,
 } from './store.js';
 import { eras, eraOf, eraColor, eraNames, setEra, isManual, computeEraColors } from './eras.js';
-import { burst, haptic, replay, refreshScrollFx, reducedMotion } from './fx.js';
 import { lazyImage, setArtVar, applyTheme } from './art.js';
 import {
   player, current, upNext, playList, playTrack, playNext, addToQueue,
@@ -175,13 +174,11 @@ export function setSideList(which) {
   if (store.settings.sideList === which) return;
   setSetting('sideList', which);
   renderSidebar();
-  replay(dom.navSessions, 'is-swapping');
 }
 
 /* ------------------------------------------------------------------ views --- */
 
 export function setView(kind, key = null) {
-  if (store.view.kind !== kind || store.view.key !== key) haptic(5);
   store.view = { kind, key };
   const search = $('#search');
   if (search.value) { search.value = ''; store.query = ''; $('#search-clear').hidden = true; }
@@ -190,13 +187,10 @@ export function setView(kind, key = null) {
   document.body.classList.remove('menu-open');
 }
 
-let lastBoardKey = '';
-
 export function render() {
   renderSidebar();
   renderHero();
   renderBoard();
-  refreshScrollFx();
 }
 
 /** Shelves of cards rather than a track list. */
@@ -212,11 +206,6 @@ function renderHero() {
     eras: 'Browse', era: 'Era',
   }[store.view.kind] || 'Library';
 
-  const heroKey = store.view.kind + '|' + store.view.key + '|' + store.query;
-  if (dom.hero.dataset.key !== heroKey) {
-    dom.hero.dataset.key = heroKey;
-    replay(dom.hero, 'is-entering');
-  }
   if (store.view.kind === 'era') dom.hero.style.setProperty('--era', eraColor(store.view.key));
   else dom.hero.style.removeProperty('--era');
   dom.hero.classList.toggle('is-era', store.view.kind === 'era' && !store.query);
@@ -253,11 +242,6 @@ function renderHero() {
 }
 
 function renderBoard() {
-  // Rows cascade in when the list itself changes, not when it merely refreshes.
-  const boardKey = [store.view.kind, store.view.key, store.query, store.settings.sort, store.settings.hideDupes].join('|');
-  dom.board.classList.toggle('is-fresh', boardKey !== lastBoardKey && !reducedMotion());
-  lastBoardKey = boardKey;
-
   if (isShelf()) {
     dom.board.replaceChildren(store.view.kind === 'eras' ? renderEraCards() : renderSessionCards());
     return;
@@ -287,8 +271,6 @@ function renderBoard() {
     ),
     h('div.tracklist', { id: 'tracklist' }, ...list.map((track, index) => renderRow(track, index, list))),
   );
-  currentRow = null;
-  paintRowProgress();
 }
 
 /** Column labels double as sort controls wherever sorting applies. */
@@ -339,7 +321,6 @@ function renderEraCards() {
         h('div.card-sub', null, plural(tracks.length, 'track') + (seconds ? ' · ' + fmtSpan(seconds) : '')),
       );
       card.style.setProperty('--era', eraColor(name));
-      card.style.setProperty('--i', index);
       card.addEventListener('click', () => setView('era', name));
       return card;
     })),
@@ -367,7 +348,6 @@ function renderSessionCards() {
         h('div.card-title', null, name),
         h('div.card-sub', null, plural(tracks.length, 'track')),
       );
-      card.style.setProperty('--i', Math.min(index, 24));
       card.addEventListener('click', () => setView('session', name));
       return card;
     })),
@@ -386,7 +366,6 @@ function renderRow(track, index, list) {
     class: favorited ? 'is-on' : '',
     onclick: (event) => { event.stopPropagation(); toggleFavorite(track.id); },
   }, icon(favorited ? 'heart' : 'heart-o'));
-  favButton.addEventListener('click', () => { if (store.favorites.has(track.id)) burst(favButton); });
 
   const row = h('div.row', {
     dataset: { id: track.id, index },
@@ -418,9 +397,7 @@ function renderRow(track, index, list) {
     ),
   );
 
-  // Only the first screenful cascades in; everything below arrives settled.
-  if (index < 28) row.style.setProperty('--i', index);
-  row.addEventListener('click', () => { haptic(6); playTrack(track, list, viewTitle()); });
+  row.addEventListener('click', () => playTrack(track, list, viewTitle()));
   row.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') { event.preventDefault(); playTrack(track, list, viewTitle()); }
   });
@@ -440,19 +417,20 @@ export function refreshEraCells() {
   }
 }
 
-/** Repaint only the rows whose playing/favourite state changed. */
+/**
+ * Repaint only the rows whose playing/favourite state actually changed.
+ * Touching every row on every track change made the whole list restyle.
+ */
 export function refreshRows() {
-  const playing = current();
-  currentRow = null;
-  for (const row of $$('#tracklist .row')) {
+  const playingId = current()?.id ?? null;
+  for (const row of dom.board.querySelectorAll('.row')) {
     const id = row.dataset.id;
-    const isCurrent = Boolean(playing && playing.id === id);
-    if (isCurrent && !row.classList.contains('is-current')) replay(row, 'is-arriving');
-    if (!isCurrent) row.style.removeProperty('--p');
-    row.classList.toggle('is-current', isCurrent);
+    const isCurrent = id === playingId;
+    if (row.classList.contains('is-current') !== isCurrent) row.classList.toggle('is-current', isCurrent);
     const fav = row.querySelector('.r-fav');
     if (!fav) continue;
     const on = store.favorites.has(id);
+    if (fav.classList.contains('is-on') === on) continue;
     fav.classList.toggle('is-on', on);
     fav.replaceChildren(icon(on ? 'heart' : 'heart-o'));
     fav.title = on ? 'Remove from favorites' : 'Add to favorites';
@@ -461,12 +439,8 @@ export function refreshRows() {
 
 /* ------------------------------------------------------------ now playing --- */
 
-let shownTrackId = null;
-
 export function renderNowPlaying() {
   const track = current();
-  const changed = (track?.id ?? null) !== shownTrackId;
-  shownTrackId = track?.id ?? null;
 
   if (!track) {
     dom.npTitle.textContent = 'Nothing playing';
@@ -496,11 +470,6 @@ export function renderNowPlaying() {
 
   setArtVar(dom.npArt, track.art, true);
   setArtVar(dom.pbArt, track.art);
-  if (changed) {
-    for (const node of [dom.npArt, dom.pbArt, dom.npTitle, dom.npSub, dom.npChips, dom.pbTitle, dom.pbSub]) {
-      replay(node, 'is-swap');
-    }
-  }
 
   dom.pbTitle.textContent = track.title;
   dom.pbTitle.title = track.title;
@@ -590,32 +559,22 @@ export function renderQueue() {
 
 /* ---------------------------------------------------------------- playbar --- */
 
-let currentRow = null;
-
-/** The playing row slowly fills with colour as the song goes on. */
-function paintRowProgress(pct) {
-  const track = current();
-  if (!track) return;
-  if (!currentRow || !currentRow.isConnected || currentRow.dataset.id !== track.id) {
-    currentRow = dom.board.querySelector(`.row[data-id="${track.id}"]`);
-  }
-  if (!currentRow) return;
-  if (pct === undefined) {
-    const audio = player.audio;
-    const duration = Number.isFinite(audio.duration) ? audio.duration : (track.duration || 0);
-    pct = duration ? (audio.currentTime / duration) * 100 : 0;
-  }
-  currentRow.style.setProperty('--p', pct.toFixed(2) + '%');
-}
-
+/**
+ * Called on every timeupdate (about four times a second while playing).
+ * Each write is skipped when it would not change anything on screen, so a
+ * playing song costs a few tiny repaints a second and nothing else.
+ * (Reading inline styles and text back is cheap: it never forces layout.)
+ */
 export function renderTime() {
   const audio = player.audio;
   const duration = Number.isFinite(audio.duration) ? audio.duration : (current()?.duration || 0);
   const pct = duration ? (audio.currentTime / duration) * 100 : 0;
-  dom.pbFill.style.width = pct.toFixed(3) + '%';
-  paintRowProgress(pct);
-  dom.pbCur.textContent = fmtTime(audio.currentTime);
-  dom.pbDur.textContent = fmtTime(duration);
+  const fill = Math.round(pct * 10) / 10 + '%';   // same form the style reads back in
+  const cur = fmtTime(audio.currentTime);
+  const dur = fmtTime(duration);
+  if (dom.pbFill.style.width !== fill) dom.pbFill.style.width = fill;
+  if (dom.pbCur.textContent !== cur) dom.pbCur.textContent = cur;
+  if (dom.pbDur.textContent !== dur) dom.pbDur.textContent = dur;
 }
 
 export function renderBuffer() {
@@ -836,7 +795,6 @@ export function openEraPicker(trackIds) {
   const finish = async (name, message) => {
     setEra(tracks.map((t) => t.id), name);
     closeModal();
-    haptic([5, 25, 8]);
     toast(message, 'layers');
     // A brand-new era needs its colour worked out before it is drawn.
     await computeEraColors();

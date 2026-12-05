@@ -8,12 +8,10 @@ import {
   seek, nudge, setVolume, toggleMute, reshuffle, clearQueue, addToQueue, cue,
   updateMediaSession,
 } from './player.js';
-import { startVisualizer } from './viz.js';
 import { initOutput } from './output.js';
 import { openSettings } from './settings.js';
 import { eq, eqActive, onEqChange } from './eq.js';
 import { computeEras, computeEraColors, eras } from './eras.js';
-import { initFx, glider, burst, haptic, replay } from './fx.js';
 import * as ui from './ui.js';
 
 /* ------------------------------------------------------------------- boot --- */
@@ -39,15 +37,10 @@ async function boot() {
   ui.renderNowPlaying();
   ui.renderQueue();
   wire();
-  startVisualizer($('#viz'));
   initOutput();
-  initFx();
-  glider($('#nav-primary'), '.nav-item.is-active');
-  glider($('#sort-seg'), 'button.is-active');
-  glider($('#side-switch'), 'button.is-active');
-  glider($('.rail-tabs'), '.rail-tab.is-active');
 
-  $('#boot').classList.add('is-done');
+  // Gone for good once the library is up, rather than kept hidden.
+  $('#boot').remove();
 
   connectLive();
   offerResume();
@@ -93,10 +86,7 @@ function offerResume() {
   );
   bar.style.pointerEvents = 'auto';
   $('#toasts').append(bar);
-  setTimeout(() => {
-    bar.classList.add('is-out');
-    bar.addEventListener('animationend', () => bar.remove(), { once: true });
-  }, 9000);
+  setTimeout(() => bar.remove(), 9000);
 }
 
 /** True when running in the desktop app window rather than a browser tab. */
@@ -130,14 +120,12 @@ async function quitApp() {
 }
 
 function applySettings() {
-  const { volume, shuffle, repeat, hideDupes, sort, viz, rail } = store.settings;
+  const { volume, shuffle, repeat, hideDupes, sort, rail } = store.settings;
   player.audio.volume = clamp(volume ?? 0.85, 0, 1);
 
   $('#btn-shuffle').classList.toggle('is-on', shuffle);
   $('#btn-dupes').classList.toggle('is-on', hideDupes);
   $('#btn-dupes').title = hideDupes ? 'Duplicate copies hidden' : 'Showing duplicate copies';
-  $('#btn-viz').classList.toggle('is-on', viz !== false);
-  document.body.classList.toggle('no-viz', viz === false);
   document.body.classList.toggle('no-rail', rail === false);
   $('#btn-rail').classList.toggle('is-on', rail !== false);
 
@@ -241,14 +229,12 @@ function wire() {
   });
 
   /* transport */
-  $('#btn-play').addEventListener('click', () => { haptic(8); replay($('#btn-play'), 'is-kick'); toggle(); });
-  $('#btn-next').addEventListener('click', () => { haptic(6); replay($('#btn-next'), 'is-kick'); next(false); });
-  $('#btn-prev').addEventListener('click', () => { haptic(6); replay($('#btn-prev'), 'is-kick'); prev(); });
+  $('#btn-play').addEventListener('click', () => toggle());
+  $('#btn-next').addEventListener('click', () => next(false));
+  $('#btn-prev').addEventListener('click', () => prev());
   $('#btn-shuffle').addEventListener('click', () => {
     setSetting('shuffle', !store.settings.shuffle);
     applySettings();
-    replay($('#btn-shuffle'), 'is-kick');
-    haptic(6);
     if (store.settings.shuffle) reshuffle();
     else rebuildLinearOrder();
     ui.renderQueue();
@@ -259,18 +245,12 @@ function wire() {
     const mode = order[(order.indexOf(store.settings.repeat) + 1) % 3];
     setSetting('repeat', mode);
     setRepeatButton(mode);
-    replay($('#btn-repeat'), 'is-kick');
-    haptic(6);
     toast({ off: 'Repeat off', all: 'Repeat all', one: 'Repeat this track' }[mode], 'repeat');
   });
   $('#btn-eq').addEventListener('click', () => openSettings({ focus: 'eq' }));
   onEqChange(paintEqButton);
   paintEqButton();
 
-  $('#btn-viz').addEventListener('click', () => {
-    setSetting('viz', store.settings.viz === false);
-    applySettings();
-  });
   $('#btn-mute').addEventListener('click', toggleMute);
 
   /* now-playing actions */
@@ -345,10 +325,6 @@ function favoriteCurrent() {
   const track = current();
   if (!track) return;
   const on = toggleFavorite(track.id);
-  if (on) {
-    burst($('#pb-fav'));
-    if ($('#np-fav').offsetParent) burst($('#np-fav'));
-  }
   toast(on ? 'Added to favorites' : 'Removed from favorites', 'heart');
 }
 

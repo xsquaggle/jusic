@@ -1,9 +1,10 @@
 /**
  * Ten-band equaliser.
  *
- * The bands sit between the player's source and the visualiser, so what you
- * see dancing is what you hear. Settings live with the rest of the app state,
- * and the graph picks them up whenever it is built.
+ * The bands sit between the player's source and the speakers. When the
+ * equaliser is switched off the sound is routed around them, so ten filters
+ * aren't running just to multiply every sample by one. Settings live with the
+ * rest of the app state, and the graph picks them up whenever it is built.
  */
 
 import { store, setSetting } from './store.js';
@@ -95,12 +96,18 @@ export const resetEq = () => write({ gains: [...PRESETS.Flat], preamp: 0, preset
 
 let filters = [];
 let preampNode = null;
+let source = null;        // the player's media element source
+let path = 'none';        // 'none' | 'eq' (through the bands) | 'direct' (around them)
+let bypassTimer = 0;
 
 /**
- * Build the band chain for a context.
- * @returns {{input: AudioNode, output: AudioNode}} ends to splice into the graph.
+ * Build the band chain and plug the player's source into it, or around it
+ * while the equaliser is off.
+ * @param {MediaElementAudioSourceNode} src
  */
-export function createEq(ctx) {
+export function connectEq(src) {
+  const ctx = src.context;
+  source = src;
   preampNode = ctx.createGain();
   filters = BANDS.map(({ freq }, i) => {
     const node = ctx.createBiquadFilter();
@@ -117,18 +124,63 @@ export function createEq(ctx) {
     node.connect(filter);
     node = filter;
   }
-  applyToGraph(eq());
-  return { input: preampNode, output: node };
+  applyToGraph(eq(), true);
 }
 
-/** Slide to new values rather than stepping, which would click. */
-function applyToGraph(state = eq()) {
-  if (!preampNode) return;
+/**
+ * Set the band and preamp gains, sliding rather than stepping (a step clicks).
+ * A flat curve is exactly transparent, which is what makes the bypass silent.
+ */
+function shape(preampDb, gains, immediate) {
   const ctx = preampNode.context;
-  const at = ctx.currentTime + 0.02;
-  const live = state.on;
-  preampNode.gain.setTargetAtTime(live ? 10 ** (state.preamp / 20) : 1, at, 0.02);
-  filters.forEach((filter, i) => filter.gain.setTargetAtTime(live ? state.gains[i] : 0, at, 0.02));
+  const now = ctx.currentTime;
+  const set = (param, value) => {
+    param.cancelScheduledValues(now);
+    if (immediate) param.setValueAtTime(value, now);
+    else param.setTargetAtTime(value, now + 0.02, 0.02);
+  };
+  set(preampNode.gain, 10 ** (preampDb / 20));
+  filters.forEach((filter, i) => set(filter.gain, gains[i]));
+}
+
+const FLAT = BANDS.map(() => 0);
+
+/** Route the sound through the bands or around them, and set their curve. */
+function applyToGraph(state = eq(), immediate = false) {
+  if (!source) return;
+  const destination = source.context.destination;
+  const last = filters[filters.length - 1];
+  clearTimeout(bypassTimer);
+
+  if (state.on) {
+    if (path !== 'eq') {
+      // Step in at a flat curve, which sounds identical to the bypass...
+      shape(0, FLAT, true);
+      source.disconnect();
+      source.connect(preampNode);
+      last.connect(destination);
+      path = 'eq';
+    }
+    // ...then glide to the real one.
+    shape(state.preamp, state.gains, immediate);
+    return;
+  }
+
+  if (path === 'eq') {
+    // Glide flat first, then step out once the change has settled.
+    shape(0, FLAT, immediate);
+    const leave = () => {
+      source.disconnect();
+      last.disconnect();
+      source.connect(destination);
+      path = 'direct';
+    };
+    if (immediate) leave();
+    else bypassTimer = setTimeout(leave, 160);
+  } else if (path === 'none') {
+    source.connect(destination);
+    path = 'direct';
+  }
 }
 
 /**

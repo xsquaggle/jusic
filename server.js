@@ -169,15 +169,59 @@ function openInDefaultBrowser(address) {
 }
 
 /**
+ * Where the app window's browser profile lives.
+ *
+ * It used to be data/window, next to the app. When the app sits in a synced
+ * folder (OneDrive's Documents, here) that means every file the browser
+ * writes while you listen - its cache, its databases, the components Edge
+ * downloads in the background - gets picked up and uploaded by the sync
+ * client. So it now lives in the local app-data folder, which never syncs.
+ * An existing profile is moved over once, so remembered permissions, the
+ * chosen speakers and the window's size all carry across.
+ */
+function windowProfileDir() {
+  const legacy = path.join(DATA_DIR, 'window');
+  const base = process.env.LOCALAPPDATA;
+  if (!base) return legacy;
+  const target = path.join(base, 'jusic', 'window');
+  if (fs.existsSync(target) || !fs.existsSync(legacy)) return target;
+  try {
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.renameSync(legacy, target);
+    console.log('  moved the app window profile to ' + target);
+  } catch (err) {
+    // Usually a window still open on the old profile: try again next launch.
+    console.log('  could not move the app window profile yet (' + err.code + ') - using the old one');
+    return legacy;
+  }
+  // Old cached copies of songs: the server no longer lets the window keep
+  // any, so these would only sit there taking space. Best-effort.
+  try {
+    fs.rmSync(path.join(target, 'Default', 'Cache'), { recursive: true, force: true });
+  } catch { /* harmless to leave */ }
+  return target;
+}
+
+/**
  * @returns {boolean} true when we own the window and will exit with it.
  */
 function appWindowArgs(address) {
-  const profile = path.join(DATA_DIR, 'window');
+  const profile = windowProfileDir();
   const args = [
     `--app=${address}`,
     `--user-data-dir=${profile}`,
     '--no-first-run',
     '--no-default-browser-check',
+    // This window only ever shows a page from this PC. Keep the browser from
+    // doing its usual background work in it: component and list downloads,
+    // update checks, extensions, sync and the like.
+    '--disable-background-networking',
+    '--disable-background-mode',
+    '--disable-component-update',
+    '--disable-extensions',
+    '--disable-sync',
+    '--disable-default-apps',
+    '--no-pings',
   ];
   // Only size the window the very first time. After that the profile remembers
   // where you put it, and forcing a size every launch would undo that.
@@ -487,7 +531,9 @@ async function handleApi(req, res, url) {
     if (!full) { res.writeHead(403); res.end('Forbidden'); return; }
     serveFile(req, res, full, {
       contentType: track.mime,
-      cacheControl: 'private, max-age=86400',
+      // The file is already on this PC, so the browser keeping its own copy
+      // only meant writing every song you played to disk a second time.
+      cacheControl: 'no-store',
       download: url.searchParams.get('download') === '1' ? path.basename(track.file) : null,
     });
     return;

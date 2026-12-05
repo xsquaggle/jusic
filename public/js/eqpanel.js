@@ -1,6 +1,6 @@
 /**
- * The equaliser panel: ten draggable bands over a live curve, with the music's
- * own spectrum drifting behind it so you can see what you are shaping.
+ * The equaliser panel: ten draggable bands over the response curve they make.
+ * The curve is drawn only when something changes it, never on a loop.
  */
 
 import { h, icon, clamp, toast } from './util.js';
@@ -8,8 +8,6 @@ import {
   BANDS, PRESETS, MAX_GAIN, MAX_PREAMP, eq, eqActive, response,
   setBandGain, setPreamp, setEqOn, applyPreset, resetEq, onEqChange,
 } from './eq.js';
-import { getAnalyser, player } from './player.js';
-import { haptic, replay, reducedMotion } from './fx.js';
 
 const FREQ_LO = 32;
 const FREQ_HI = 16000;
@@ -64,13 +62,12 @@ function fader(
     node.classList.add('is-dragging');
     track.setPointerCapture(event.pointerId);
     fromPointer(event.clientY);
-    haptic(4);
   });
   track.addEventListener('pointermove', (event) => { if (dragging) fromPointer(event.clientY); });
   const drop = () => { dragging = false; node.classList.remove('is-dragging'); };
   track.addEventListener('pointerup', drop);
   track.addEventListener('pointercancel', drop);
-  node.addEventListener('dblclick', () => { set(0); replay(node, 'is-snap'); haptic(6); });
+  node.addEventListener('dblclick', () => set(0));
   node.addEventListener('wheel', (event) => {
     event.preventDefault();
     set(db + (event.deltaY < 0 ? 0.5 : -0.5));
@@ -88,8 +85,8 @@ function fader(
 /* ------------------------------------------------------------------ curve --- */
 
 /**
- * Draws the response curve, the band handles, and a faint live spectrum.
- * Returns a stop function; it also stops on its own once detached.
+ * Draws the response curve and the band handles.
+ * @returns {() => void} call it to redraw; it does nothing once detached.
  */
 function curve(canvas) {
   const ctx = canvas.getContext('2d');
@@ -98,8 +95,6 @@ function curve(canvas) {
   for (let i = 0; i < POINTS; i++) {
     freqs[i] = 20 * (22000 / 20) ** (i / (POINTS - 1));
   }
-  const spectrum = new Float32Array(POINTS);
-  let bins = null;
   let width = 0;
   let height = 0;
 
@@ -114,7 +109,6 @@ function curve(canvas) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     return true;
   };
-  new ResizeObserver(resize).observe(canvas);
 
   const accent = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '139 92 246';
   // Band centres line up with the faders: the columns are evenly spaced, and so
@@ -128,23 +122,8 @@ function curve(canvas) {
   // somewhere to go and the shape stays readable.
   const yOf = (db) => height / 2 - (db / (MAX_GAIN + 3)) * (height / 2 - 6);
 
-  function sampleSpectrum() {
-    const analyser = getAnalyser();
-    if (!analyser || player.audio.paused) {
-      for (let i = 0; i < POINTS; i++) spectrum[i] *= 0.9;
-      return;
-    }
-    if (!bins || bins.length !== analyser.frequencyBinCount) bins = new Uint8Array(analyser.frequencyBinCount);
-    analyser.getByteFrequencyData(bins);
-    const nyquist = analyser.context.sampleRate / 2;
-    for (let i = 0; i < POINTS; i++) {
-      const bin = Math.min(bins.length - 1, Math.round((freqs[i] / nyquist) * bins.length));
-      const value = bins[bin] / 255;
-      spectrum[i] = value > spectrum[i] ? value : spectrum[i] * 0.86 + value * 0.14;
-    }
-  }
-
   function draw() {
+    if (!canvas.isConnected) return;
     if (!width && !resize()) return;
     ctx.clearRect(0, 0, width, height);
     const primary = accent('--accent-rgb');
@@ -159,15 +138,6 @@ function curve(canvas) {
       ctx.lineTo(width, Math.round(yOf(db)) + 0.5);
       ctx.stroke();
     }
-
-    sampleSpectrum();
-    ctx.fillStyle = `rgb(${secondary} / .16)`;
-    ctx.beginPath();
-    ctx.moveTo(0, height);
-    for (let i = 0; i < POINTS; i++) ctx.lineTo(xOf(freqs[i]), height - spectrum[i] * height * 0.82);
-    ctx.lineTo(width, height);
-    ctx.closePath();
-    ctx.fill();
 
     const state = eq();
     const dbs = response(freqs);
@@ -220,18 +190,23 @@ function curve(canvas) {
     ctx.globalAlpha = 1;
   }
 
-  // The panel is built before it is put on screen, so the loop waits to be
-  // attached, and only gives up once it has been attached and then removed.
-  let raf = 0;
-  let attached = false;
-  const loop = () => {
-    if (canvas.isConnected) attached = true;
-    else if (attached) return;
-    raf = requestAnimationFrame(loop);
-    if (attached) draw();
+  // Redraw when the canvas changes size (including when the dialog first
+  // puts it on screen), batched into at most one draw per frame.
+  let pending = 0;
+  const redraw = () => {
+    if (pending) return;
+    pending = requestAnimationFrame(() => { pending = 0; draw(); });
   };
-  loop();
-  return () => cancelAnimationFrame(raf);
+  // The panel is built before it is put on screen, so only let go of the
+  // canvas once it has been shown and then taken away again.
+  let shown = false;
+  const observer = new ResizeObserver(() => {
+    if (canvas.isConnected) shown = true;
+    else { if (shown) observer.disconnect(); return; }
+    if (resize()) redraw();
+  });
+  observer.observe(canvas);
+  return redraw;
 }
 
 /* ---------------------------------------------------------------- section --- */
@@ -248,7 +223,6 @@ export function eqSection() {
       const next = !eq().on;
       setEqOn(next);
       paintHead();
-      haptic(8);
       toast(next ? 'Equalizer on' : 'Equalizer off', 'eq');
     },
   }, h('i'));
@@ -290,7 +264,6 @@ export function eqSection() {
       applyPreset(name);
       syncFaders();
       paintHead();
-      haptic(6);
     },
   }, name)));
 
@@ -330,15 +303,15 @@ export function eqSection() {
     }
   }
 
-  const stop = curve(canvas);
+  const redraw = curve(canvas);
 
   const off = onEqChange(() => {
-    if (!section.isConnected) { off(); stop(); return; }
+    if (!section.isConnected) { off(); return; }
     syncFaders();
     paintHead();
+    redraw();
   });
 
   paintHead();
-  if (reducedMotion()) canvas.classList.add('is-still');
   return section;
 }
