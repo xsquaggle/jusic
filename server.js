@@ -179,12 +179,13 @@ function openInDefaultBrowser(address) {
  * An existing profile is moved over once, so remembered permissions, the
  * chosen speakers and the window's size all carry across.
  */
-function windowProfileDir() {
+function windowProfileDir({ mayMove = false } = {}) {
   const legacy = path.join(DATA_DIR, 'window');
   const base = process.env.LOCALAPPDATA;
   if (!base) return legacy;
   const target = path.join(base, 'jusic', 'window');
   if (fs.existsSync(target) || !fs.existsSync(legacy)) return target;
+  if (!mayMove || profileInUse(legacy)) return legacy;
   try {
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.renameSync(legacy, target);
@@ -203,10 +204,28 @@ function windowProfileDir() {
 }
 
 /**
+ * Chrome and Edge hold a `lockfile` open in the profile for as long as they
+ * run (and delete it on exit). If it's there and can't be removed, a browser
+ * is using this profile right now.
+ */
+function profileInUse(dir) {
+  const lock = path.join(dir, 'lockfile');
+  if (!fs.existsSync(lock)) return false;
+  try {
+    fs.unlinkSync(lock);          // left behind by a crash: safe to clear
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * @param {{mayMove?: boolean}} options  mayMove only when this process is the
+ *   one starting jusic, so no other window can be using the old profile.
  * @returns {boolean} true when we own the window and will exit with it.
  */
-function appWindowArgs(address) {
-  const profile = windowProfileDir();
+function appWindowArgs(address, { mayMove = false } = {}) {
+  const profile = windowProfileDir({ mayMove });
   const args = [
     `--app=${address}`,
     `--user-data-dir=${profile}`,
@@ -234,7 +253,7 @@ function openAppWindow(address) {
   if (!browser) return false;
 
   const { spawn } = require('child_process');
-  const child = spawn(browser, appWindowArgs(address), { stdio: 'ignore' });
+  const child = spawn(browser, appWindowArgs(address, { mayMove: true }), { stdio: 'ignore' });
 
   child.on('error', () => openInDefaultBrowser(address));
   // Its exit tells us nothing on its own; the idle check decides from here.
@@ -269,6 +288,8 @@ function shutdown() {
 const liveClients = new Set();
 let idleTimer = null;
 let sawClient = false;
+let lastRequestAt = Date.now();
+const IDLE_GRACE = 12000;
 
 function watchIdle() {
   if (!config.autoExit) return;
@@ -276,12 +297,14 @@ function watchIdle() {
   if (liveClients.size > 0) return;
   // A reload drops the stream and reopens it a moment later, so wait long
   // enough that refreshing the page never takes the server down with it.
+  // Any request also counts as someone being here: a window opened while the
+  // last one was closing is still loading, and hasn't opened its stream yet.
   idleTimer = setTimeout(() => {
-    if (liveClients.size === 0 && sawClient) {
-      console.log('  last window closed - stopping jusic');
-      shutdown();
-    }
-  }, 12000);
+    if (liveClients.size > 0 || !sawClient) return;
+    if (Date.now() - lastRequestAt < IDLE_GRACE) { watchIdle(); return; }
+    console.log('  last window closed - stopping jusic');
+    shutdown();
+  }, IDLE_GRACE);
 }
 
 function handleLive(req, res) {
@@ -560,6 +583,7 @@ async function handleApi(req, res, url) {
 }
 
 const server = http.createServer((req, res) => {
+  lastRequestAt = Date.now();
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname.startsWith('/api/')) {
     handleApi(req, res, url).catch((err) => {

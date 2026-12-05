@@ -17,6 +17,9 @@ import * as ui from './ui.js';
 /* ------------------------------------------------------------------- boot --- */
 
 async function boot() {
+  // First thing: tell the server a window is here, so it never shuts down
+  // while this page is still loading.
+  connectLive();
   ui.cacheDom();
   const bootMsg = $('#boot-msg');
 
@@ -42,7 +45,6 @@ async function boot() {
   // Gone for good once the library is up, rather than kept hidden.
   $('#boot').remove();
 
-  connectLive();
   offerResume();
 
   // Warm the thumbnail cache quietly in the background on first run.
