@@ -2,6 +2,7 @@
 
 import { h, icon, toast } from './util.js';
 import { eqSection } from './eqpanel.js';
+import { lyricsSection } from './lyrics/settings-section.js';
 import { openModal, closeModal } from './ui.js';
 import {
   outputSupported, refreshOutputs, outputs, outputsNamed, unlockOutputs, selectedOutput,
@@ -12,11 +13,12 @@ const HEADPHONES = /headphone|headset|earphone|earbud|buds|airpods|arctis|hyperx
 
 const fill = (node, ...children) => node.replaceChildren(...children.flat().filter(Boolean));
 
-/** @param {{focus?: 'output'|'eq'}} options Which section to open at. */
+/** @param {{focus?: 'output'|'eq'|'lyrics'}} options Which section to open at. */
 export async function openSettings({ focus = 'output' } = {}) {
   const outputBody = h('div');
   const equalizer = eqSection();
-  const body = h('div.settings-body', null, outputBody, equalizer);
+  const lyrics = lyricsSection();
+  const body = h('div.settings-body', null, outputBody, equalizer, lyrics);
   let blocked = false;
 
   openModal(
@@ -142,4 +144,6 @@ export async function openSettings({ focus = 'output' } = {}) {
     else off();
   });
   await render();
+  // After the output list has filled in, so the section doesn't get pushed down.
+  if (focus === 'lyrics') lyrics.scrollIntoView({ block: 'start' });
 }

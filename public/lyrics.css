@@ -1,0 +1,511 @@
+/* =========================================================================
+   jusic - full-screen lyrics
+
+   Every visual choice is a custom property on .lyrics, defaulting to the
+   cover-driven accent the rest of the app already uses (--accent-rgb and
+   --accent-2-rgb, rewritten by art.js once per track). A redesign can restyle
+   the whole view by overriding these, or swap the renderer (renderers.js).
+
+   Performance rules (design/LYRICS_PLAN.md): nothing animates forever, no
+   backdrop-filter, no blur on anything that changes. The only motion while a
+   song plays is the column's transform transition (compositor) and short
+   colour fades on the one or two words or lines that change, stepped by the
+   renderer a few dozen times a second rather than on every display frame.
+   ========================================================================= */
+
+.lyrics {
+  /* ---- type ---- */
+  --ly-font: 'Inter Display', 'Inter', 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+  --ly-size: clamp(1.7rem, 0.55rem + 1.5vw + 1.45vh, 3.3rem);
+  --ly-weight: 800;
+  --ly-leading: 1.2;
+  --ly-tracking: -0.024em;
+  --ly-measure: 21em;             /* longest line before it wraps */
+  --ly-line-gap: .5em;            /* space between lines (split above and below) */
+  --ly-stanza-gap: .9em;          /* extra space before a new verse */
+  --ly-pad-x: clamp(28px, 9vw, 190px);
+
+  /* ---- place ---- */
+  --ly-anchor: 33%;               /* where the line being sung sits, from the top of the stage */
+  --ly-fade-top: 15%;             /* lines melt into the background at the edges */
+  --ly-fade-bottom: 22%;
+
+  /* ---- colour ---- */
+  --ly-text: #fff;
+  --ly-active: #fff;              /* the current line, when there is no word timing */
+  --ly-sung: #fff;                /* words of the current line already sung */
+  --ly-unsung: rgb(255 255 255 / .52);
+  --ly-upcoming: rgb(255 255 255 / .42);
+  --ly-past: rgb(255 255 255 / .15);
+  --ly-hover: rgb(255 255 255 / .78);
+  --ly-static: rgb(255 255 255 / .86);    /* plain, untimed text */
+  --ly-glow: rgb(255 255 255 / .35);     /* soft light around the word being sung */
+  --ly-glow-size: .7em;
+  --ly-dot: rgb(255 255 255 / .22);
+  --ly-dot-lit: #fff;
+  --ly-chrome: rgb(255 255 255 / .62);    /* header text and buttons */
+
+  --ly-bg:
+    radial-gradient(110% 85% at 8% 0%, rgb(var(--accent-rgb) / .62), transparent 62%),
+    radial-gradient(80% 75% at 100% 100%, rgb(var(--accent-2-rgb) / .34), transparent 64%),
+    linear-gradient(165deg,
+      color-mix(in oklab, rgb(var(--accent-rgb)) 34%, rgb(8 8 13 / .78)) 0%,
+      color-mix(in oklab, rgb(var(--accent-rgb)) 14%, rgb(7 7 12 / .9)) 55%,
+      rgb(7 7 12 / .94) 100%);
+  --ly-shade: linear-gradient(180deg, rgb(0 0 0 / .18), transparent 30%, transparent 62%, rgb(0 0 0 / .3));
+
+  /* ---- motion ---- */
+  --ly-shift-ms: 520ms;           /* the column sliding to the next line */
+  --ly-shift-ease: cubic-bezier(.2, .85, .25, 1);
+  --ly-return-ms: 760ms;          /* gliding back after looking around */
+  --ly-line-ms: 380ms;            /* a line brightening or dimming */
+  --ly-word-ms: 150ms;            /* a word lighting up */
+  --ly-fade-hz: 30;               /* steps a second for those two fades (frame rate independent) */
+  --ly-swap-ms: 190ms;            /* fade between songs (keep in step with SWAP_MS in overlay.js) */
+
+  position: fixed;
+  inset: 0;
+  z-index: 2;                     /* over the app, under the playbar (3), menus, dialogs and toasts */
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  padding-bottom: calc(var(--playbar-h) + 18px);
+  color: var(--ly-text);
+  font-family: var(--font);
+  opacity: 0;
+  transition: opacity .32s var(--ease);
+}
+.lyrics.is-open { opacity: 1; }
+
+.ly-bg {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--ly-shade), var(--ly-bg);
+  pointer-events: none;
+}
+
+/* The app behind is fully covered: stop drawing it once the fade is done. */
+body.ly-open .app { visibility: hidden; transition: visibility 0s linear .34s; }
+/* The ambient cover (painted once per track by art.js) shows through, stronger. */
+body.ly-open .ambient-art.is-on { opacity: .9; }
+body.ly-open .playbar { background: rgb(8 8 14 / .52); border-color: rgb(255 255 255 / .07); }
+
+/* ------------------------------------------------------------- header --- */
+
+.ly-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 22px 24px 8px var(--ly-pad-x);
+  transition: opacity .5s var(--ease);
+}
+
+.ly-track { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.ly-cover {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  background: rgb(255 255 255 / .08) var(--art, none) center / cover no-repeat;
+  box-shadow: 0 10px 28px -10px rgb(0 0 0 / .8), inset 0 0 0 1px rgb(255 255 255 / .08);
+}
+.ly-track-text { min-width: 0; }
+.ly-title {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ly-artist {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--ly-chrome);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ly-tools { display: flex; align-items: center; gap: 6px; flex: none; }
+
+.ly-btn {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: var(--ly-chrome);
+  background: rgb(255 255 255 / .06);
+  transition: color .18s var(--ease), background-color .18s var(--ease), transform .18s var(--spring);
+}
+.ly-btn:hover, .ly-btn.is-on { color: #fff; background: rgb(255 255 255 / .14); }
+.ly-btn:active { transform: scale(.92); }
+.ly-btn .ic { width: 19px; height: 19px; }
+
+/* A quiet line beside the buttons: "Synced by line", "Timing words…" */
+.ly-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  margin-right: 6px;
+  padding: 0 6px 0 14px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ly-chrome);
+  background: rgb(255 255 255 / .05);
+  border: 1px solid rgb(255 255 255 / .07);
+  white-space: nowrap;
+}
+.ly-note:not(:has(button, .ly-note-hint)) { padding-right: 14px; }
+.ly-note.is-working::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin-left: -3px;
+  border-radius: 50%;
+  background: rgb(var(--accent-2-rgb));
+  box-shadow: 0 0 0 3px rgb(var(--accent-2-rgb) / .22);
+}
+.ly-note.is-error { color: #ffc2cc; }
+.ly-note-btn {
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 650;
+  color: #fff;
+  background: rgb(255 255 255 / .12);
+  transition: background-color .15s var(--ease);
+}
+.ly-note-btn:hover { background: rgb(255 255 255 / .22); }
+.ly-note-hint { color: rgb(255 255 255 / .42); padding-right: 8px; }
+
+/* -------------------------------------------------------------- stage --- */
+
+.ly-stage {
+  position: relative;
+  min-height: 0;
+  transition: opacity var(--ly-swap-ms) var(--ease);
+}
+.ly-stage.is-swapping { opacity: 0; }
+
+.ly-host { position: absolute; inset: 0; }
+
+/* ------------------------------------------------------ column renderer --- */
+
+.lyc {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  contain: strict;
+  padding: 0 var(--ly-pad-x);
+  font-family: var(--ly-font);
+  font-size: var(--ly-size);
+  font-weight: var(--ly-weight);
+  line-height: var(--ly-leading);
+  letter-spacing: var(--ly-tracking);
+  font-kerning: normal;
+  font-feature-settings: 'ss01', 'cv11';
+  user-select: none;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 var(--ly-fade-top), #000 calc(100% - var(--ly-fade-bottom)), transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0, #000 var(--ly-fade-top), #000 calc(100% - var(--ly-fade-bottom)), transparent 100%);
+  touch-action: none;
+}
+.lyc.is-dragging { cursor: grabbing; }
+
+.lyc-col {
+  position: relative;
+  max-width: var(--ly-measure);
+}
+.lyc.is-timed .lyc-col {
+  will-change: transform;
+  transition: transform var(--ly-shift-ms) var(--ly-shift-ease);
+}
+.lyc.is-browsing .lyc-col { transition-duration: 180ms; transition-timing-function: cubic-bezier(.25, .8, .3, 1); }
+.lyc.is-dragging .lyc-col, .lyc-col.is-instant { transition: none !important; }
+.lyc.is-timed:not(.is-browsing) .lyc-col { transition-duration: var(--ly-shift-ms); }
+.lyc.is-returning:not(.is-browsing) .lyc-col { transition-duration: var(--ly-return-ms); }
+
+/* Each line is a block with its share of the gap as padding, so the whole
+   band is clickable and measuring offsetTop needs no margins. */
+.lyc-item {
+  padding: calc(var(--ly-line-gap) / 2) 0;
+  overflow-wrap: break-word;
+  text-wrap: pretty;
+}
+.lyc-item.is-stanza { padding-top: calc(var(--ly-line-gap) / 2 + var(--ly-stanza-gap)); }
+
+/* Past is the default; anything after the line in focus is upcoming.
+   No colour transitions here: the renderer steps the fades itself (see
+   render-column.js) by writing a 0 → 1 progress the colours below mix with:
+   --lyk on a line brightening or dimming, --lyw on a word being sung, --lyg
+   on a word's glow. Unset means done (1). */
+.lyc-line { color: var(--ly-past); }
+.lyc.is-before .lyc-line,
+.lyc .is-active ~ .lyc-line { color: var(--ly-upcoming); }
+.lyc-line.is-active { color: color-mix(in srgb, var(--ly-active) calc(var(--lyk, 1) * 100%), var(--ly-upcoming)); }
+.lyc-line.was-active { color: color-mix(in srgb, var(--ly-past) calc(var(--lyk, 1) * 100%), var(--ly-active)); }
+
+.lyc.is-timed .lyc-line { cursor: pointer; }
+.lyc.is-timed .lyc-line:not(.is-active):hover { color: var(--ly-hover); transition: color 120ms var(--ease); }
+
+/* Words of the line being sung: sung up to the last one that started. */
+.lyc-line.is-active.has-words .lyc-w { color: var(--ly-sung); }
+.lyc-line.is-active.has-words:not(.is-started) .lyc-w,
+.lyc-line.is-active .lyc-w.is-at ~ .lyc-w {
+  color: color-mix(in srgb, var(--ly-unsung) calc(var(--lyk, 1) * 100%), var(--ly-upcoming));
+}
+.lyc-line.is-active .lyc-w.is-at { color: color-mix(in srgb, var(--ly-sung) calc(var(--lyw, 1) * 100%), var(--ly-unsung)); }
+.lyc-line.is-active .lyc-w.is-current {
+  text-shadow: 0 0 var(--ly-glow-size) color-mix(in srgb, var(--ly-glow) calc(var(--lyg, 1) * 100%), transparent);
+}
+.lyc-w.was-current {
+  text-shadow: 0 0 var(--ly-glow-size) color-mix(in srgb, var(--ly-glow) calc((1 - var(--lyg, 1)) * 100%), transparent);
+}
+
+/* Instrumental breaks: three dots that light up one per third of the break.
+   The row keeps its height whether shown or not, so nothing ever reflows. */
+.lyc-gap {
+  display: flex;
+  align-items: center;
+  gap: .3em;
+  height: calc(1em * var(--ly-leading) + var(--ly-line-gap));
+}
+.lyc-gap i {
+  width: .3em;
+  height: .3em;
+  border-radius: 50%;
+  background: var(--ly-dot-lit);
+  opacity: 0;
+  transform: scale(.7);
+  transition: opacity var(--ly-line-ms) var(--ease), transform var(--ly-line-ms) var(--spring);
+}
+.lyc.is-before .lyc-gap i,
+.lyc .is-active ~ .lyc-gap i { opacity: .16; }
+.lyc-gap.is-active i { opacity: .28; transform: scale(.85); }
+.lyc-gap[data-lit="1"] i:nth-child(-n+1),
+.lyc-gap[data-lit="2"] i:nth-child(-n+2),
+.lyc-gap[data-lit="3"] i:nth-child(-n+3) { opacity: 1; transform: scale(1); }
+
+/* Plain text, no timing: a still page that scrolls like any other. */
+.lyc.is-static {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: auto;
+  user-select: text;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / .18) transparent;
+}
+.lyc.is-static .lyc-col { padding: 10vh 0 26vh; }
+.lyc.is-static .lyc-line { color: var(--ly-static); cursor: auto; }
+
+/* --------------------------------------------------------------- panel --- */
+
+.ly-panel {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 0 var(--ly-pad-x) 8vh;
+  transition: opacity .4s var(--ease);
+}
+.ly-panel.is-quiet { transition-delay: .25s; }
+@starting-style {
+  .ly-panel { opacity: 0; }
+}
+.ly-panel-title {
+  font-family: var(--ly-font);
+  font-size: calc(var(--ly-size) * .9);
+  font-weight: var(--ly-weight);
+  letter-spacing: var(--ly-tracking);
+  line-height: 1.1;
+}
+.ly-panel.is-quiet .ly-panel-title { color: rgb(255 255 255 / .55); }
+.ly-panel-sub {
+  max-width: 34em;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--ly-chrome);
+}
+.ly-panel-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.ly-panel-actions .pill:not(.pill--primary) { background: rgb(255 255 255 / .08); border-color: rgb(255 255 255 / .14); }
+
+/* ---------------------------------------------------------------- menu --- */
+
+.ly-menu {
+  position: absolute;
+  top: 70px;
+  right: 24px;
+  z-index: 5;
+  width: 300px;
+  padding: 6px;
+  border-radius: 16px;
+  background: rgb(16 16 24 / .97);
+  border: 1px solid var(--line-2);
+  box-shadow: var(--shadow-3);
+  font-size: 13px;
+}
+@starting-style {
+  .ly-menu { opacity: 0; transform: translateY(-4px); }
+}
+.ly-menu { transition: opacity .16s var(--ease), transform .2s var(--ease); }
+.ly-menu-sec { padding: 6px; }
+.ly-menu-sec + .ly-menu-sec { border-top: 1px solid var(--line); }
+.ly-menu-label {
+  padding: 2px 4px 9px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.ly-offset { display: grid; grid-template-columns: auto auto 1fr auto auto; align-items: center; gap: 4px; }
+.ly-step {
+  height: 30px;
+  min-width: 42px;
+  padding: 0 8px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+  background: rgb(255 255 255 / .06);
+  transition: background-color .14s var(--ease), color .14s var(--ease);
+}
+.ly-step:hover { background: rgb(255 255 255 / .13); color: var(--text); }
+.ly-offset-value {
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+.ly-offset-value.is-set { color: var(--accent); }
+.ly-menu-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 26px;
+  margin-top: 6px;
+  padding: 0 2px 0 4px;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+.ly-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 8px;
+  border-radius: 8px;
+  color: var(--text-2);
+  text-align: left;
+  transition: background-color .14s var(--ease), color .14s var(--ease);
+}
+.ly-menu-item:hover { background: var(--panel-3); color: var(--text); }
+.ly-menu-item .ic { width: 16px; height: 16px; opacity: .8; }
+.ly-menu-foot { padding: 8px 10px 6px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--text-3); }
+
+.ly-paste { min-height: 280px; resize: vertical; font-size: 13.5px; line-height: 1.55; }
+
+/* --------------------------------------------------- full screen, idle --- */
+
+body.ly-fullscreen .ly-head { padding-top: 26px; }
+body.ly-idle { cursor: none; }
+body.ly-idle .ly-head,
+body.ly-idle.ly-open .playbar { opacity: 0; }
+body.ly-open .playbar { transition: opacity .5s var(--ease); }
+
+/* ------------------------------------------------------- the playbar key --- */
+
+#btn-lyrics .ic { width: 19px; height: 19px; }
+
+/* ------------------------------------------------------------- settings --- */
+
+.setting--lyrics .setting-head { margin-bottom: 12px; }
+.ly-set-engine, .ly-set-batch { margin-bottom: 12px; }
+.ly-set-status {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: rgb(255 255 255 / .02);
+}
+.ly-set-status b { display: block; font-size: 13.5px; font-weight: 600; }
+.ly-set-status span { display: block; margin-top: 2px; font-size: 12px; color: var(--text-3); line-height: 1.45; }
+.ly-set-status .ly-set-dot {
+  width: 9px;
+  height: 9px;
+  margin: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / .25);
+}
+.ly-set-status.is-ok .ly-set-dot { background: #4ade80; box-shadow: 0 0 0 4px rgb(74 222 128 / .15); }
+.ly-set-status.is-working .ly-set-dot { background: rgb(var(--accent-2-rgb)); box-shadow: 0 0 0 4px rgb(var(--accent-2-rgb) / .18); }
+
+.ly-set-counts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.ly-count {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--text-3);
+  background: rgb(255 255 255 / .04);
+  border: 1px solid var(--line);
+}
+.ly-count b { color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; }
+.ly-count.is-words { border-color: var(--accent-line); background: var(--accent-soft); }
+
+.ly-set-batch-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.ly-set-batch-row .pill { flex: none; }
+.ly-set-muted { font-size: 12px; color: var(--text-3); line-height: 1.5; }
+
+.ly-set-progress { margin-bottom: 12px; }
+.ly-bar { height: 6px; border-radius: 999px; background: rgb(255 255 255 / .08); overflow: hidden; }
+.ly-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, rgb(var(--accent-2-rgb)), var(--accent));
+  transition: width .6s var(--ease);
+}
+.ly-set-progress-text { display: flex; justify-content: space-between; gap: 10px; margin-top: 7px; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.ly-set-failed { color: #ff8fa3; }
+
+.ly-set-rows { display: grid; gap: 2px; padding-top: 6px; border-top: 1px solid var(--line); }
+.ly-set-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; }
+.ly-set-row + .ly-set-row { border-top: 1px solid var(--line); }
+.ly-set-text { min-width: 0; }
+.ly-set-text b { display: block; font-size: 13.5px; font-weight: 600; }
+.ly-set-text span { display: block; margin-top: 2px; font-size: 12px; color: var(--text-3); line-height: 1.45; }
+.ly-set-stepper { display: flex; align-items: center; gap: 4px; flex: none; }
+.ly-set-stepper .ly-step { min-width: 32px; font-size: 15px; }
+.ly-set-offset { min-width: 70px; text-align: center; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--text-2); }
+.ly-set-offset.is-set { color: var(--accent); }
+
+/* --------------------------------------------------------------- smaller --- */
+
+@media (max-width: 760px) {
+  .lyrics { --ly-pad-x: 22px; --ly-anchor: 28%; }
+  .ly-head { padding: 14px 14px 6px 22px; }
+  .ly-note { display: none; }
+  .ly-cover { width: 44px; height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lyrics {
+    --ly-shift-ms: 0ms;
+    --ly-return-ms: 0ms;
+    --ly-word-ms: 0ms;
+    --ly-line-ms: 0ms;
+    --ly-swap-ms: 0ms;
+  }
+}

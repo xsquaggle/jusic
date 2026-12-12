@@ -12,9 +12,11 @@ const path = require('path');
 const { URL } = require('url');
 
 const { Library } = require('./lib/library');
+const { LyricsService } = require('./lib/lyrics');
 
 const ROOT = __dirname;
-const DATA_DIR = path.join(ROOT, 'data');
+// JUSIC_DATA_DIR lets tests (or a second copy) keep their own cache and state.
+const DATA_DIR = process.env.JUSIC_DATA_DIR ? path.resolve(process.env.JUSIC_DATA_DIR) : path.join(ROOT, 'data');
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const STATE_FILE = path.join(DATA_DIR, 'state.json');
 const THUMB_DIR = path.join(DATA_DIR, 'thumbs');
@@ -46,6 +48,14 @@ function loadConfig() {
 
 const config = loadConfig();
 const library = new Library({ root: config.musicDir, dataDir: DATA_DIR });
+const lyrics = new LyricsService({
+  root: ROOT,
+  dataDir: DATA_DIR,
+  library,
+  config,
+  getSettings: () => state.settings,
+  emit: (event, data) => broadcast(event, data),
+});
 
 /* ---------------------------------------------------------------- state --- */
 
@@ -269,6 +279,8 @@ function shutdown() {
   // Flush anything still sitting in a debounce before the process goes away.
   if (stateTimer) { clearTimeout(stateTimer); stateTimer = null; saveStateNow(); }
   if (colorsTimer) { clearTimeout(colorsTimer); colorsTimer = null; saveColorsNow(); }
+  // A lyrics worker or installer must not outlive the app.
+  lyrics.shutdown();
   // Event streams would otherwise hold the server open indefinitely.
   for (const client of liveClients) {
     try { client.end(); } catch { /* already gone */ }
@@ -305,6 +317,15 @@ function watchIdle() {
     console.log('  last window closed - stopping jusic');
     shutdown();
   }, IDLE_GRACE);
+}
+
+/** Send one event to every open page. */
+function broadcast(event, data) {
+  if (!liveClients.size) return;
+  const message = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  for (const client of liveClients) {
+    try { client.write(message); } catch { /* dropped; its close handler cleans up */ }
+  }
 }
 
 function handleLive(req, res) {
@@ -371,6 +392,25 @@ function readBody(req, limit = 4 * 1024 * 1024) {
     req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
     req.on('error', reject);
   });
+}
+
+/** A JSON request body; an empty body is {}. Throws with status 400 on bad JSON. */
+async function readJsonBody(req) {
+  let raw;
+  try {
+    raw = await readBody(req, 1024 * 1024);
+  } catch (err) {
+    err.status = 413;
+    throw err;
+  }
+  if (!raw.trim()) return {};
+  try {
+    const body = JSON.parse(raw);
+    if (body && typeof body === 'object' && !Array.isArray(body)) return body;
+  } catch { /* reported below */ }
+  const err = new Error('Expected a JSON object');
+  err.status = 400;
+  throw err;
 }
 
 /** Stream a file with HTTP range support, which is what makes seeking work. */
@@ -579,7 +619,88 @@ async function handleApi(req, res, url) {
     return;
   }
 
+  if (route === 'lyrics' || route.startsWith('lyrics/')) {
+    await handleLyrics(req, res, route);
+    return;
+  }
+
   sendJson(res, 404, { error: 'No such endpoint: ' + route });
+}
+
+/** /api/lyrics… (design/LYRICS_PLAN.md). Errors carry their HTTP status. */
+async function handleLyrics(req, res, route) {
+  try {
+    if (!library.scannedAt) await library.scan();
+
+    if (route === 'lyrics' && req.method === 'GET') {
+      sendJson(res, 200, await lyrics.overview());
+      return;
+    }
+
+    if (route === 'lyrics/batch' && req.method === 'POST') {
+      const { scope = 'all' } = await readJsonBody(req);
+      if (scope !== 'all') { sendJson(res, 400, { error: 'Only { "scope": "all" } is supported' }); return; }
+      sendJson(res, 200, await lyrics.startBatch());
+      return;
+    }
+
+    if (route === 'lyrics/batch/stop' && req.method === 'POST') {
+      sendJson(res, 200, await lyrics.stopBatch());
+      return;
+    }
+
+    if (route === 'lyrics/engine' && req.method === 'GET') {
+      sendJson(res, 200, await lyrics.checkEngine());
+      return;
+    }
+
+    if (route === 'lyrics/engine/install' && req.method === 'POST') {
+      sendJson(res, 200, await lyrics.install());
+      return;
+    }
+
+    const m = /^lyrics\/([A-Za-z0-9]{6,40})(?:\/(find|time|text|offset))?$/.exec(route);
+    if (!m) { sendJson(res, 404, { error: 'No such endpoint: ' + route }); return; }
+    const [, id, action] = m;
+
+    if (!action && req.method === 'GET') {
+      sendJson(res, 200, await lyrics.state(id));
+      return;
+    }
+
+    if (!action && req.method === 'DELETE') {
+      sendJson(res, 200, await lyrics.remove(id));
+      return;
+    }
+
+    if (action === 'find' && req.method === 'POST') {
+      const { force = false } = await readJsonBody(req);
+      sendJson(res, 200, await lyrics.find(id, { force: force === true }));
+      return;
+    }
+
+    if (action === 'time' && req.method === 'POST') {
+      sendJson(res, 200, await lyrics.time(id));
+      return;
+    }
+
+    if (action === 'text' && req.method === 'PUT') {
+      const { plain } = await readJsonBody(req);
+      sendJson(res, 200, await lyrics.setText(id, plain));
+      return;
+    }
+
+    if (action === 'offset' && req.method === 'PUT') {
+      const { offsetMs } = await readJsonBody(req);
+      sendJson(res, 200, await lyrics.setOffset(id, offsetMs));
+      return;
+    }
+
+    sendJson(res, 405, { error: req.method + ' is not supported on ' + route });
+  } catch (err) {
+    if (!err.status) console.error('lyrics:', err);
+    if (!res.headersSent) sendJson(res, err.status || 500, { error: err.message });
+  }
 }
 
 const server = http.createServer((req, res) => {

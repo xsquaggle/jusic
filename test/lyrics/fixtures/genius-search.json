@@ -1,0 +1,82 @@
+{
+  "meta": { "status": 200 },
+  "response": {
+    "sections": [
+      {
+        "type": "top_hit",
+        "hits": [
+          {
+            "highlights": [],
+            "index": "song",
+            "type": "song",
+            "result": {
+              "id": 101,
+              "title": "Hemi (Traducción al Español)",
+              "title_with_featured": "Hemi (Traducción al Español)",
+              "artist_names": "Genius Traducciones al Español",
+              "primary_artist": { "name": "Genius Traducciones al Español" },
+              "url": "https://genius.com/Genius-traducciones-al-espanol-juice-wrld-hemi-traduccion-al-espanol-lyrics",
+              "lyrics_state": "complete"
+            }
+          }
+        ]
+      },
+      {
+        "type": "song",
+        "hits": [
+          {
+            "highlights": [],
+            "index": "song",
+            "type": "song",
+            "result": {
+              "id": 102,
+              "title": "Hemi",
+              "title_with_featured": "Hemi",
+              "artist_names": "Some Other Rapper",
+              "primary_artist": { "name": "Some Other Rapper" },
+              "url": "https://genius.com/Some-other-rapper-hemi-lyrics",
+              "lyrics_state": "complete"
+            }
+          },
+          {
+            "highlights": [],
+            "index": "song",
+            "type": "song",
+            "result": {
+              "id": 103,
+              "title": "Hemingway",
+              "title_with_featured": "Hemingway",
+              "artist_names": "Juice WRLD",
+              "primary_artist": { "name": "Juice WRLD" },
+              "url": "https://genius.com/Juice-wrld-hemingway-lyrics",
+              "lyrics_state": "complete"
+            }
+          },
+          {
+            "highlights": [],
+            "index": "song",
+            "type": "song",
+            "result": {
+              "id": 104,
+              "title": "Hemi",
+              "title_with_featured": "Hemi",
+              "artist_names": "Juice WRLD",
+              "primary_artist": { "name": "Juice WRLD" },
+              "primary_artists": [{ "name": "Juice WRLD" }],
+              "featured_artists": [],
+              "url": "https://genius.com/Juice-wrld-hemi-lyrics",
+              "lyrics_state": "unreleased",
+              "instrumental": false
+            }
+          }
+        ]
+      },
+      {
+        "type": "artist",
+        "hits": [
+          { "highlights": [], "index": "artist", "type": "artist", "result": { "id": 5, "name": "Juice WRLD", "url": "https://genius.com/artists/Juice-wrld" } }
+        ]
+      }
+    ]
+  }
+}

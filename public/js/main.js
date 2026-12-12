@@ -13,6 +13,8 @@ import { openSettings } from './settings.js';
 import { eq, eqActive, onEqChange } from './eq.js';
 import { computeEras, computeEraColors, eras } from './eras.js';
 import * as ui from './ui.js';
+import { forwardLive } from './lyrics/events.js';
+import { toggleLyrics } from './lyrics/index.js';
 
 /* ------------------------------------------------------------------- boot --- */
 
@@ -106,6 +108,7 @@ function isAppWindow() {
 function connectLive() {
   try {
     const stream = new EventSource('/api/live');
+    forwardLive(stream);
     window.addEventListener('pagehide', () => stream.close());
   } catch (err) {
     console.debug('live connection unavailable', err);
@@ -250,6 +253,7 @@ function wire() {
     toast({ off: 'Repeat off', all: 'Repeat all', one: 'Repeat this track' }[mode], 'repeat');
   });
   $('#btn-eq').addEventListener('click', () => openSettings({ focus: 'eq' }));
+  $('#btn-lyrics').addEventListener('click', () => toggleLyrics());
   onEqChange(paintEqButton);
   paintEqButton();
 
@@ -521,6 +525,7 @@ function handleLetter(event) {
     case 's': $('#btn-shuffle').click(); break;
     case 'r': $('#btn-repeat').click(); break;
     case 'f': favoriteCurrent(); break;
+    case 'l': toggleLyrics(); break;
     case 'm': toggleMute(); break;
     case 'q': {
       const tab = $('.rail-tab[data-tab="queue"]');
