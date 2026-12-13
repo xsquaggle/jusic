@@ -46,7 +46,7 @@ const observer = new ResizeObserver((entries) => {
     s.w = w; s.h = h;
     clearTimeout(s.timer);
     if (!w || !h) continue;
-    if (first) draw(s); else s.timer = setTimeout(draw, SETTLE, s);
+    s.timer = setTimeout(draw, first ? 0 : SETTLE, s);
   }
 });
 

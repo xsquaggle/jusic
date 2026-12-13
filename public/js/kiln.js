@@ -176,7 +176,7 @@ vec4 room(vec2 p) {
 void main() {
   vec2 p = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y);
   o = uMode == 1 ? room(p) : uMode == 2 ? bowl(p) : glass(p);
-  o.rgb += (hash(p + uLook.w) - .5) / 255.;                                     // dither: dark gradients never band
+  o.rgb += (hash(p + uLook.w) - .5) / 255. * smoothstep(0., .08, o.a);          // dither: dark gradients never band (and nothing where there is no glass)
   if (uMelt.x > 0.) o *= 1. - smoothstep(uSize.y - uMelt.x, uSize.y - uMelt.y, p.y);
 }`;
 

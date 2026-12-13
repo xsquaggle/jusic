@@ -5,6 +5,7 @@
  *
  *   node tools/perf/run.js --label baseline-edge [--app edge] [--screen other|main] [--sizes default,max] [--runs 2] [--only S1,S9]
  *   node tools/perf/run.js --app electron --ui spike --page spike.html ...     another page of the app, with its own profile
+ *   ... --demo                                                                 with the demo library and its timed lyrics injected
  *   node tools/perf/run.js --table design/perf/a.json [design/perf/b.json]     prints the table(s)
  *
  * The number is the share of the whole machine: CPU time used by every process under the app's
@@ -23,6 +24,7 @@ const os = require('os');
 const path = require('path');
 const readline = require('readline');
 const { connect, sleep } = require('./cdp');
+const demoScript = require('../demo/inject');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const CPUS = os.cpus().length;
@@ -265,6 +267,11 @@ const SCENARIOS = {
   S5S: { name: 'Scrolling the whole library, pointer across rows', seconds: 32,
     prep: async (c) => { await setPlaying(c, true); await c.page.eval(c.ui.seekTo(170)); },
     run: wheelAndSweep },
+  // The full-screen lyrics view while a song with timed lyrics plays (spike page with --demo): words wiping, lines
+  // changing, one long gap with its beads.
+  SL: { name: 'Playing with the lyrics view open', seconds: 60,
+    prep: async (c) => { await c.page.eval('(spike.lyrics({ fullscreen: false }), 1)'); await sleep(1500); await setPlaying(c, true); await c.page.eval('spike.seekTo(226 - 14)'); await pointerOut(c); },
+    after: async (c) => { await c.page.eval('import("/js/lyrics.js").then((m) => m.closeLyrics())'); await sleep(600); } },
   S6: { name: 'Resizing while playing', seconds: 40,
     prep: async (c) => { await setPlaying(c, true); await c.page.eval(c.ui.seekTo(120)); },
     op: ['resize', '-Seconds', 20, '-Count', 10] },
@@ -306,6 +313,7 @@ async function run() {
   const page = await connect(DEBUG_PORT, (t) => t.url.startsWith(app.address));
   const ui = UI[arg('ui', 'old')];
   const home = app.address + (arg('page') ? '/' + arg('page') : '');
+  if (args.includes('--demo')) { await page.send('Page.enable'); await page.send('Page.addScriptToEvaluateOnNewDocument', { source: demoScript() }); }
   if (arg('page')) await page.send('Page.navigate', { url: home });
   const sampler = startSampler(app.roots);
   const report = { label, app: arg('app', 'edge'), exe: app.exe, date: new Date().toISOString(), cpus: CPUS, results: [],

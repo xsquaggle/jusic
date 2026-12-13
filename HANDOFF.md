@@ -4,7 +4,21 @@ The brief is `design/FABLE_PROMPT_FROSTED.md`; the plan is `design/FROSTED_PLAN.
 
 ## Current status
 
-**Stages 0 to 3 are done, apart from the small items under "Still open". The material spike (stage 2) was sent to the owner on 22 November 2026 and he has not answered yet. Stage 4 (the real library window in the new look) must not start until he has. Branch `frosted`, pushed.**
+**13 December 2026: the owner answered the stage 2 question with "I have changes: needs polishing", told me to pause the stage work where it is, and asked for full-screen, Spotify-like lyrics instead, as a showpiece ("absolute highest quality"; he allowed swarming agents for it). So: stages 0 to 3 are done, stage 4 is NOT started and the material still needs a polishing pass he has not detailed yet. The lyrics view is the current work. Branch `frosted`, pushed.**
+
+### The lyrics view (in progress)
+
+- `public/js/lyrics.js` + `public/lyrics.css`: a full-window view that stands on its own over whatever page opens it. The line being sung is in focus; light wipes across each word as it is sung and the word lifts while held; neighbouring lines fall away in size, brightness and focus; every line rides its own spring, each starting a moment after the one above; three beads fill during a gap of more than 4.5 s; a pool of light follows the word and swells on strong bass hits (real player only). Left side: the cover in a glass frame, title, artist, a seek line you can click, three bowls (previous, play/pause, next) that hide when the pointer rests. Stepped from the song's clock through `loop.js` at up to 60 a second; no CSS animation. Stops when the song is paused and the lines are at rest.
+- **Where words come from:** `GET /api/lyrics/<id>` serves `data/lyrics/<id>.lrc` (or `.json`), else an `.lrc` beside the music file (read only). LRC with a `<mm:ss.xx>` time before each word gives true word timing; plain LRC gets word times spread across each line by syllable count. JSON: `{ lines: [{ t, text, words: [[start, end, text]] }] }`.
+- **The owner's library has no timed lyrics:** no `.lrc` files beside the music, no synced-lyrics tags; 9 of 413 files carry plain unsynced text. So on his real tracks the view shows its "No lyrics for this song yet" state. **The source of words and timing is his decision and has been put to him** (transcribe locally with a speech model, which needs a one-time download he must approve; fetch from an online lyrics database, which breaks the local-only rule; or supply `.lrc` files himself).
+- **How to open it:** in the app, the new button in the playbar or the `L` key (it also takes the window full screen; `Esc` leaves). In the spike, click the song title, or `spike.lyrics()`.
+- **The demo:** `tools/demo/make-lyrics.js` writes `tools/demo/silver-current.lrc`, original words for the references' made-up track with a time for every word. `tools/demo/inject.js` puts the demo library and those lyrics on `window.__demo` for the capture tools and the runner (`--demo`). `tools/capture/lyrics-frames.js` takes frames at chosen moments of the song (and a six-frame burst across a line change). The runner has `SL` (playing with the lyrics view open).
+- Tested in the real app by script: the button opens the view on the track really playing, the empty state shows, `L` closes it, no errors. With the demo: word wipes, line changes, the beads and jumps (clicking far ahead) all place correctly.
+- **Three critic agents** (typography and layout; colour, light and material; motion) reviewed the first version on 13 December. What they said and what was done about it is under "Lyrics: the critics" below once it is written.
+
+Exact next step: apply the critics' changes, re-capture the frames, measure `SL`, send the owner the frames and the number, and wait for his choice of lyric source. The stage 4 material polish waits on him as well.
+
+### Everything before the lyrics
 
 What exists:
 - **Stage 0:** the baseline of today's app, `design/FROSTED_PLAN.md`. The owner approved all five feature ideas in the plan's section 5 (built in stage 7).

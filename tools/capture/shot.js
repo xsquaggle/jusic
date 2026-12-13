@@ -13,18 +13,11 @@
 const fs = require('fs');
 const path = require('path');
 const { connect, sleep } = require('../perf/cdp');
+const demoScript = require('../demo/inject');
 
 const args = process.argv.slice(2);
 const arg = (name, fallback) => { const i = args.indexOf('--' + name); return i < 0 ? fallback : args[i + 1]; };
 const ROOT = path.resolve(__dirname, '..', '..');
-
-function demoScript() {
-  const dir = path.join(ROOT, 'tools/demo');
-  const tracks = JSON.parse(fs.readFileSync(path.join(dir, 'library.json'), 'utf8'));
-  for (const t of tracks) t.cover = 'data:image/jpeg;base64,' + fs.readFileSync(path.join(dir, t.cover)).toString('base64');
-  const lyrics = fs.readFileSync(path.join(dir, 'silver-current.lrc'), 'utf8');
-  return `window.__demo = ${JSON.stringify({ tracks, lyrics })};`;
-}
 
 (async () => {
   const out = path.resolve(args[0]);

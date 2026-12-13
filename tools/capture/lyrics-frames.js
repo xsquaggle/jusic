@@ -10,6 +10,7 @@
 const fs = require('fs');
 const path = require('path');
 const { connect, sleep } = require('../perf/cdp');
+const demoScript = require('../demo/inject');
 
 const args = process.argv.slice(2);
 const arg = (name, fallback) => { const i = args.indexOf('--' + name); return i < 0 ? fallback : args[i + 1]; };
@@ -22,12 +23,8 @@ const ROOT = path.resolve(__dirname, '..', '..');
   const [width, height] = arg('size', '1600x900').split('x').map(Number);
   await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: Number(arg('scale', 1)), mobile: false });
   await page.send('Page.enable');
-  const dir = path.join(ROOT, 'tools/demo');
-  const tracks = JSON.parse(fs.readFileSync(path.join(dir, 'library.json'), 'utf8'));
-  for (const t of tracks) t.cover = 'data:image/jpeg;base64,' + fs.readFileSync(path.join(dir, t.cover)).toString('base64');
-  const lyrics = fs.readFileSync(path.join(dir, 'silver-current.lrc'), 'utf8');
   const { identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', {
-    source: `window.__errors = []; addEventListener('error', (e) => __errors.push(e.message)); addEventListener('unhandledrejection', (e) => __errors.push(String(e.reason && e.reason.message || e.reason))); window.__demo = ${JSON.stringify({ tracks, lyrics })};` });
+    source: `window.__errors = []; addEventListener('error', (e) => __errors.push(e.message)); addEventListener('unhandledrejection', (e) => __errors.push(String(e.reason && e.reason.message || e.reason)));` + demoScript() });
   const origin = await page.eval('location.origin');
   await page.send('Page.navigate', { url: origin + '/spike.html' + (args.includes('--blue') ? '?blue' : '') });
   await sleep(900);
