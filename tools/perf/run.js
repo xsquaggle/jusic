@@ -270,7 +270,9 @@ const SCENARIOS = {
   // The full-screen lyrics view while a song with timed lyrics plays (spike page with --demo): words wiping, lines
   // changing, one long gap with its beads.
   SL: { name: 'Playing with the lyrics view open', seconds: 60,
-    prep: async (c) => { await c.page.eval('(spike.lyrics({ fullscreen: false }), 1)'); await sleep(1500); await setPlaying(c, true); await c.page.eval('spike.seekTo(226 - 14)'); await pointerOut(c); },
+    // Playing first: once the view is open it covers the page's own play button.
+    prep: async (c) => { await setPlaying(c, true); await c.page.eval('(spike.lyrics({ fullscreen: false }), 1)'); await sleep(1500); await c.page.eval('spike.seekTo(226 - 14)'); await pointerOut(c); },
+    run: async (c) => { await sleep(20000); c.note(await c.page.eval(`'playing ' + spike.playing + ', line ' + (document.querySelector('.ly-line.is-active') || {}).textContent`)); },
     after: async (c) => { await c.page.eval('import("/js/lyrics.js").then((m) => m.closeLyrics())'); await sleep(600); } },
   S6: { name: 'Resizing while playing', seconds: 40,
     prep: async (c) => { await setPlaying(c, true); await c.page.eval(c.ui.seekTo(120)); },
