@@ -872,6 +872,7 @@ const SHORTCUTS = [
   [['M'], 'Mute'],
   [['Q'], 'Show queue'],
   [['E'], 'Set era of current track'],
+  [['L'], 'Full-screen lyrics'],
   [['/'], 'Search'],
   [['Esc'], 'Clear search'],
   [[','], 'Settings'],

@@ -100,6 +100,23 @@ Nothing is recorded and the mic is released immediately. Your choice is
 remembered, and if that device is unplugged jusic falls back to the default,
 then switches back when it returns.
 
+### Lyrics
+
+Press **L** (or the microphone button in the playbar) for full-screen lyrics:
+the lines scroll up as the song goes and each word lights up as it is sung.
+Click a line to jump there. The **...** menu nudges the timing if a song is
+early or late, and lets you paste your own lyrics.
+
+Lyrics come from LRCLIB first (free, often timed per line), then Genius. They
+are saved in `data/lyrics/` and never leave your PC.
+
+Word-by-word timing needs the optional lyrics engine: Python with your
+graphics card splits the vocals out of each song and times every word, and
+can write lyrics for leaks that aren't on any site. Install it from
+**Settings > Lyrics** (about 6 GB, into `%LOCALAPPDATA%\jusic\lyrics`), then
+time songs one by one from the lyrics view or the whole library at once. It
+only runs when you ask it to. See `tools/lyrics/README.md`.
+
 ### Keyboard
 
 | Key | Action | | Key | Action |

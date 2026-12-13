@@ -490,3 +490,11 @@ test('shutdown: a lookup still in flight writes nothing afterwards', async (t) =
   await new Promise((r) => setTimeout(r, 150));
   assert.equal(fs.existsSync(path.join(dir, 'data', 'lyrics', track.id + '.text.json')), false);
 });
+
+test('a title that starts with "<artist> - " is searched without the artist', (t) => {
+  const a = makeTrack({ title: 'Test Artist - Night Static', artist: 'Test Artist', file: 'Test Artist - Night Static.mp3', duration: 70 });
+  const b = makeTrack({ title: 'Someone Else - Night Static', artist: 'Test Artist', file: 'Someone Else - Night Static.mp3', duration: 70 });
+  const { service } = setup(t, { tracks: [a, b] });
+  assert.equal(service.query(a).title, 'Night Static');
+  assert.equal(service.query(b).title, 'Someone Else - Night Static', 'only the track\'s own artist is dropped');
+});
