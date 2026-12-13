@@ -12,6 +12,9 @@ torchaudio==2.11.*
 # adds onnxruntime, which audio-separator imports even for torch models; the
 # [gpu] extra (onnxruntime-gpu) would only speed up ONNX models we don't use.
 audio-separator[cpu]==0.49.1
+# audio-separator imports audioread without declaring it. It used to arrive
+# with librosa, which dropped it in 1.0, so a fresh install has to name it.
+audioread>=3
 
 # Forced alignment and transcription on Whisper. stable-ts 2.19.1 supports
 # openai-whisper up to 20250625.

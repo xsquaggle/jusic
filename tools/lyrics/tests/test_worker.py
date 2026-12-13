@@ -629,7 +629,8 @@ class MediaTests(unittest.TestCase):
         try:
             found = self.media.ensure_ffmpeg_on_path(os.path.join(self.tmp, "work"))
             self.assertEqual(os.path.basename(found), self.media.EXE)
-            self.assertEqual(shutil.which("ffmpeg"), found)
+            # Windows may answer with the extension in another case (ffmpeg.EXE).
+            self.assertEqual(os.path.normcase(shutil.which("ffmpeg")), os.path.normcase(found))
             self.assertTrue(self.media.ffmpeg_version(found))
         finally:
             os.environ["PATH"] = old_path
