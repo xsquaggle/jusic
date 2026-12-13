@@ -6,9 +6,10 @@ import { initArt, warmThumbnails, thumbUrl } from './art.js';
 import {
   player, current, onPlayer, playList, toggle, next, prev,
   seek, nudge, setVolume, toggleMute, reshuffle, clearQueue, addToQueue, cue,
-  updateMediaSession, initLoudness,
+  updateMediaSession, initLoudness, getAnalyser,
 } from './player.js';
 import { startVisualizer } from './viz.js';
+import { openLyrics, closeLyrics, lyricsOpen, kick as kickLyrics } from './lyrics.js';
 import { initOutput } from './output.js';
 import { openSettings } from './settings.js';
 import { eq, eqActive, onEqChange } from './eq.js';
@@ -168,6 +169,7 @@ function wire() {
   $('#btn-shortcuts').addEventListener('click', ui.openShortcuts);
   $('#btn-settings').addEventListener('click', openSettings);
   $('#btn-rescan').addEventListener('click', rescan);
+  $('#btn-lyrics').addEventListener('click', toggleLyrics);
   for (const button of $$('#side-switch button')) {
     button.addEventListener('click', () => ui.setSideList(button.dataset.side));
   }
@@ -331,9 +333,33 @@ function wire() {
       navigator.mediaSession.playbackState = player.audio.paused ? 'paused' : 'playing';
     }
     if (what === 'time' || what === 'playing' || what === 'track') tellTaskbar();
+    if (what !== 'buffer' && what !== 'volume') kickLyrics();
   });
   // The desktop window's taskbar button: previous / play-pause / next under its thumbnail.
   window.desktop?.onTransport((what) => ({ prev, next: () => next(false), toggle })[what]?.());
+}
+
+/** How hard the bass is hitting right now, 0 to 1 (only strong hits come through). */
+const bassBins = new Uint8Array(8);
+let bassFloor = 0;
+function bassLevel() {
+  const analyser = getAnalyser();
+  if (!analyser || player.audio.paused) return 0;
+  analyser.getByteFrequencyData(bassBins);                     // the lowest eight bins: up to about 700 Hz
+  const now = (bassBins[0] + bassBins[1] + bassBins[2] + bassBins[3]) / 1020;
+  bassFloor += (now - bassFloor) * 0.03;                       // what "normal" is for this song
+  return Math.max(0, Math.min(1, (now - bassFloor - 0.08) * 5));
+}
+
+/** Full screen, with the words: what is really playing, read straight from the player. */
+function toggleLyrics() {
+  if (lyricsOpen()) { closeLyrics(); return; }
+  openLyrics({
+    track: () => { const t = current(); return t && { id: t.id, title: t.title, artist: [t.artist, ...t.features].filter(Boolean).join(', ') || 'Unknown artist', cover: t.art ? '/api/art/' + encodeURIComponent(t.art) : null }; },
+    time: () => player.audio.currentTime, duration: () => (Number.isFinite(player.audio.duration) ? player.audio.duration : current()?.duration || 0),
+    playing: () => !player.audio.paused, seek, toggle, prev, next: () => next(false), level: bassLevel,
+    lyrics: (track) => fetch('/api/lyrics/' + track.id).then((r) => (r.ok ? r.text() : null)),
+  });
 }
 
 /** The taskbar button shows the song's progress. Sent only when the picture would change (each 1%). */
@@ -576,6 +602,7 @@ function handleLetter(event) {
       break;
     }
     case '?': ui.openShortcuts(); break;
+    case 'l': toggleLyrics(); break;
     case ',': openSettings(); break;
     case '.': openSettings({ focus: 'eq' }); break;
     default: break;

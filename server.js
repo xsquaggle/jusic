@@ -539,6 +539,16 @@ async function handleApi(req, res, url) {
     return;
   }
 
+  if (route.startsWith('lyrics/') && req.method === 'GET') {
+    const track = library.get(decodeURIComponent(route.slice(7)));
+    const full = track && library.absPath(track);
+    const places = track ? [path.join(DATA_DIR, 'lyrics', track.id + '.lrc'), path.join(DATA_DIR, 'lyrics', track.id + '.json'), full && full.replace(/\.[a-z0-9]+$/i, '.lrc')] : [];
+    const found = places.find((file) => file && fs.existsSync(file));
+    if (!found) { res.writeHead(404); res.end('No lyrics'); return; }
+    serveFile(req, res, found, { contentType: 'text/plain; charset=utf-8', cacheControl: 'no-cache' });
+    return;
+  }
+
   if (route === 'reveal' && req.method === 'POST') {
     try {
       const { id } = JSON.parse(await readBody(req));

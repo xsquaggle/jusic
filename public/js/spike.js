@@ -10,6 +10,7 @@ import { ribbonShape, seekPath, drawLine } from './ribbon.js';
 import { paletteFromImage } from './palette.js';
 import { virtualList } from './vlist.js';
 import { run, stop } from './loop.js';
+import { openLyrics, kick } from './lyrics.js';
 
 const $ = (sel) => document.querySelector(sel);
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
@@ -26,7 +27,7 @@ async function tracks() {
   const at = Math.max(0, mine.findIndex((t) => t.id === state.resume?.id));
   return [...mine.slice(at), ...mine.slice(0, at)].map((t) => ({
     title: t.title, artist: t.artist || 'Unknown artist', album: t.album || t.session || '', era: t.year ? `${Math.floor(t.year / 10)}0s` : '',
-    time: fmt(t.duration || 0), cover: '/api/art/' + encodeURIComponent(t.art), thumb: '/api/thumb/' + encodeURIComponent(t.art),
+    time: fmt(t.duration || 0), cover: '/api/art/' + encodeURIComponent(t.art), thumb: '/api/thumb/' + encodeURIComponent(t.art), id: t.id,
   }));
 }
 
@@ -125,15 +126,19 @@ async function show(i, pour) {
 // A pretend transport: the seek line moves 5 times a second, the time once a second, and the next
 // cover pours in when the song ends. This is everything the playing library view has to draw.
 const clock = $('.time--cur');
+let since = 0;                      // when the pretend song last started running, so its time moves smoothly between ticks
+const songTime = () => (spike.playing ? position + (performance.now() - since) / 1000 : position);
 function tick() {
-  position += 0.2;
+  position = songTime(); since = performance.now();
   if (position >= LENGTH) { position = 0; show(playing + 1, true); }
   lines();
   const text = fmt(Math.floor(position));
   if (clock.textContent !== text) clock.textContent = text;
 }
 function toggle() {
+  position = songTime(); since = performance.now();
   spike.playing = !spike.playing;
+  kick();
   if (spike.playing) run('transport', 5, tick); else stop('transport');
   $('.bowl--play use').setAttribute('href', spike.playing ? '#i-pause' : '#i-play');
 }
@@ -143,7 +148,17 @@ $('.bowl--prev').addEventListener('click', () => show(playing - 1, true));
 $('.bowl--play').addEventListener('click', toggle);
 window.spike = {
   playing: false, toggle, next: () => show(playing + 1, true), show: (i, pour = false) => show(i, pour),
-  seekTo: (fromEnd) => { position = LENGTH - fromEnd; lines(); },
+  seekTo: (fromEnd) => { position = LENGTH - fromEnd; since = performance.now(); lines(); kick(); },
+  /** Opens the full-screen lyrics on the pretend song (options: { fullscreen: false } to stay in the window). */
+  lyrics: (options = {}) => openLyrics({
+    track: () => ({ id: list[playing].id || list[playing].title, title: list[playing].title, artist: list[playing].artist, cover: list[playing].cover }),
+    time: songTime, duration: () => LENGTH, playing: () => spike.playing,
+    seek: (seconds) => { position = seconds; since = performance.now(); lines(); },
+    lyrics: async (track) => (window.__demo ? window.__demo.lyrics : fetch('/api/lyrics/' + track.id).then((r) => (r.ok ? r.text() : null))),
+    toggle, next: () => show(playing + 1, true), prev: () => show(playing - 1, true),
+    palette: false, ...options,
+  }),
   ready: show(0, false),
 };
 $('.bowl--play use').setAttribute('href', '#i-play');
+$('#now-title').addEventListener('click', () => spike.lyrics());

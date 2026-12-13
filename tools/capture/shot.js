@@ -22,7 +22,8 @@ function demoScript() {
   const dir = path.join(ROOT, 'tools/demo');
   const tracks = JSON.parse(fs.readFileSync(path.join(dir, 'library.json'), 'utf8'));
   for (const t of tracks) t.cover = 'data:image/jpeg;base64,' + fs.readFileSync(path.join(dir, t.cover)).toString('base64');
-  return `window.__demo = ${JSON.stringify({ tracks })};`;
+  const lyrics = fs.readFileSync(path.join(dir, 'silver-current.lrc'), 'utf8');
+  return `window.__demo = ${JSON.stringify({ tracks, lyrics })};`;
 }
 
 (async () => {

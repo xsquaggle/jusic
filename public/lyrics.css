@@ -1,0 +1,124 @@
+/* The full-screen lyrics view (js/lyrics.js). It stands on its own, over whatever page opened it,
+   so it carries the few glass rules it needs. Nothing here animates by itself: the script steps
+   every movement from the song's clock. */
+
+@font-face {
+  font-family: Montserrat;
+  src: url('fonts/montserrat-latin-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: block;
+}
+
+.lyrics {
+  --ly-a: 255 112 102; --ly-b: 255 166 140;       /* the cover's two colours, set by the script */
+  --ly-size: clamp(30px, 2.5vw + 2.3vh, 80px);
+  position: fixed; inset: 0; z-index: 900; overflow: hidden; opacity: 0;
+  display: grid; grid-template-columns: minmax(280px, 35vw) 1fr;
+  background: #0a0607; color: #fff; user-select: none;
+  font: 500 16px/1.3 Montserrat, 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.lyrics.is-idle { cursor: none; }
+.lyrics :where(.glass) { position: relative; }
+.lyrics .glass { isolation: isolate; }
+.lyrics .glass-bake {
+  position: absolute; z-index: -1; pointer-events: none;
+  left: calc(-1 * var(--bleed)); top: calc(-1 * var(--bleed));
+  width: calc(100% + 2 * var(--bleed)); height: calc(100% + 2 * var(--bleed));
+}
+
+/* ------------------------------------------------------------------ room --- */
+/* The glass room in the cover's colours; over it the cover itself, blurred to a field of colour;
+   over that a veil that keeps the words' side dark enough to read. */
+.ly-room, .ly-veil { position: absolute; inset: 0; }
+/* The cover's colours gather in two pools of light, one behind the cover and one low on the far
+   side, and fall away to the dark room between them. */
+.ly-wash {
+  position: absolute; inset: -12%; width: 124%; height: 124%; opacity: .74; will-change: transform;
+  -webkit-mask-image: radial-gradient(46% 62% at 27% 50%, #000 0, rgb(0 0 0 / .5) 45%, transparent 100%), radial-gradient(44% 52% at 92% 96%, rgb(0 0 0 / .8) 0, transparent 100%);
+}
+.ly-veil {
+  background:
+    linear-gradient(90deg, transparent 28%, rgb(0 0 0 / .4) 60%, rgb(0 0 0 / .46)),
+    radial-gradient(115% 105% at 32% 50%, transparent 40%, rgb(0 0 0 / .72) 100%);
+}
+.ly-brand { position: absolute; left: 34px; top: 26px; display: flex; align-items: center; gap: 9px; font-size: 19px; font-weight: 700; letter-spacing: -.01em; opacity: .78; }
+.ly-brand svg { width: 22px; height: 26px; fill: none; stroke: #fff; stroke-width: 7.5; stroke-linecap: round; }
+.ly-brand circle { fill: #fff; stroke: none; }
+
+/* ------------------------------------------------------------------ side --- */
+.ly-side { will-change: transform; position: relative; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; padding: 0 2vw 2vh 6.5vw; min-width: 0; }
+.ly-cover { --s: min(24.5vw, 43vh); width: var(--s); height: var(--s); flex: none; }
+.ly-cover img { position: absolute; z-index: -2; inset: 5.5%; width: 89%; height: 89%; object-fit: cover; border-radius: 7.5%; }
+.ly-title { margin-top: 1.25em; max-width: 100%; font-size: clamp(20px, 1.75vw, 36px); font-weight: 750; letter-spacing: -.018em; line-height: 1.15; text-wrap: balance; }
+.ly-artist { margin-top: .3em; font-size: clamp(14px, 1.1vw, 22px); color: rgb(255 255 255 / .66); }
+.ly-seek { width: min(24.5vw, 43vh); border-radius: 2px; }
+.ly-seek i { display: block; height: 100%; border-radius: 2px; transform-origin: 0 50%; transform: scaleX(0); background: linear-gradient(90deg, rgb(var(--ly-a)), #fff); }
+.ly-seek { cursor: pointer; background-clip: content-box; box-sizing: content-box; padding: 10px 0; margin-top: calc(1.7em - 10px); height: 3px; background-color: rgb(255 255 255 / .16); overflow: visible; }
+.ly-seek i { border-radius: 2px; box-shadow: 0 0 10px rgb(var(--ly-a) / .7); }
+/* The three bowls: there while the pointer is moving, gone when it rests. */
+.ly-bowls { display: flex; align-items: center; justify-content: center; gap: 22px; width: min(24.5vw, 43vh); margin-top: 1.5em; transition: opacity .3s; }
+.ly-bowl { width: 52px; height: 52px; border: 0; padding: 0; border-radius: 50%; background: none; cursor: pointer; display: grid; place-items: center; transition: transform .3s cubic-bezier(.3, 1.6, .5, 1); }
+.ly-bowl--play { width: 68px; height: 68px; }
+.ly-bowl svg { width: 38%; height: 38%; fill: #fff; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .5)); }
+.ly-bowl .glass-hot { opacity: 0; transition: opacity .16s; }
+.ly-bowl:hover .glass-hot { opacity: .5; }
+.ly-bowl:active { transform: scale(.94) translateY(1px); transition-duration: .06s; }
+.ly-bowl:active .glass-hot { opacity: 1; }
+.is-idle .ly-bowls { opacity: 0; }
+.ly-times { display: flex; justify-content: space-between; width: min(24.5vw, 43vh); margin-top: .55em; font-size: clamp(12px, .8vw, 15px); color: rgb(255 255 255 / .58); font-variant-numeric: tabular-nums; }
+
+/* ----------------------------------------------------------------- words --- */
+.ly-stage { position: relative; min-width: 0; margin-left: 2.5vw; }
+.ly-lines { position: absolute; inset: 0; font-size: var(--ly-size); }
+.ly-line {
+  position: absolute; left: 0; top: 0; width: min(92%, 21em); margin: 0; opacity: 0;
+  font-size: 1em; font-weight: 800; line-height: 1.13; letter-spacing: -.024em; text-wrap: balance;
+  transform-origin: 0 50%; will-change: transform, opacity; cursor: pointer;
+}
+/* Depth of focus: the further a line is from the one being sung, the softer it is. */
+.ly-line[data-d="1"] { filter: blur(.6px); }
+.ly-line[data-d="2"] { filter: blur(1.5px); }
+.ly-line[data-d="3"] { filter: blur(2.6px); }
+.ly-line[data-d="4"] { filter: blur(4px); }
+.ly-line:hover { filter: none; }
+
+/* A word is drawn twice: dim underneath, and bright with a glow on top. The bright copy is
+   uncovered from the left as the word is sung (--x, in pixels, set by the script), behind a soft
+   edge, and the whole word rises a touch while it is held (--lift, 0 to 1). */
+.w { position: relative; display: inline-block; }
+.ly-line.is-active .w { color: rgb(255 255 255 / .34); transform: translateY(calc(var(--lift, 0) * -.05em)); }
+.ly-line.is-active .w::after {
+  content: attr(data-w); position: absolute; inset: -.6em; padding: .6em; color: #fff; pointer-events: none;
+  text-shadow: 0 0 .34em rgb(var(--ly-a) / .75), 0 0 1em rgb(var(--ly-a) / .4), 0 0 2.2em rgb(var(--ly-b) / .22);
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(.6em + var(--x, -40px) - .22em), transparent calc(.6em + var(--x, -40px) + .22em));
+}
+
+/* The pool of light that travels with the wipe. */
+.ly-light {
+  position: absolute; left: -17em; top: -6em; width: 34em; height: 12em; font-size: var(--ly-size); opacity: 0; pointer-events: none;
+  background: radial-gradient(closest-side, rgb(var(--ly-a) / .3), rgb(var(--ly-b) / .1) 55%, transparent);
+  will-change: transform, opacity;
+}
+
+/* A long wait for the next line. */
+.ly-dots { position: absolute; left: .05em; top: 0; display: flex; gap: .3em; font-size: var(--ly-size); opacity: 0; transition: opacity .25s; }
+.ly-dots.is-on { opacity: 1; }
+.ly-dots i { width: .34em; height: .34em; border-radius: 50%; background: #fff; box-shadow: 0 0 .5em rgb(var(--ly-a) / .7); opacity: .22; }
+
+/* No words for this song: its name, large, and nothing pretending otherwise. */
+.ly-empty { position: absolute; left: 0; top: 30%; width: min(92%, 12em); font-size: var(--ly-size); display: flex; flex-direction: column; }
+.ly-empty b { font-weight: 800; line-height: 1.08; letter-spacing: -.028em; text-wrap: balance; }
+.ly-empty span { margin-top: .5em; font-size: .42em; font-weight: 500; color: rgb(255 255 255 / .66); }
+.ly-empty em { margin-top: 2.2em; font-size: .26em; font-style: normal; font-weight: 500; letter-spacing: .02em; color: rgb(255 255 255 / .42); }
+
+.ly-close { position: absolute; right: 26px; top: 22px; width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgb(255 255 255 / .09); cursor: pointer; transition: opacity .2s, background .15s; }
+.ly-close:hover { background: rgb(255 255 255 / .18); }
+.ly-close svg { width: 20px; height: 20px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; display: block; margin: auto; }
+.is-idle .ly-close { opacity: 0; }
+
+@media (max-width: 900px) {
+  .lyrics { grid-template-columns: 1fr; }
+  .ly-side { display: none; }
+  .ly-stage { margin-left: 7vw; }
+}
