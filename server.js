@@ -12,6 +12,7 @@ const path = require('path');
 const { URL } = require('url');
 
 const { Library } = require('./lib/library');
+const { fetchLyrics } = require('./lib/lrclib');
 
 const ROOT = __dirname;
 const DATA_DIR = path.join(ROOT, 'data');
@@ -543,7 +544,8 @@ async function handleApi(req, res, url) {
     const track = library.get(decodeURIComponent(route.slice(7)));
     const full = track && library.absPath(track);
     const places = track ? [path.join(DATA_DIR, 'lyrics', track.id + '.lrc'), path.join(DATA_DIR, 'lyrics', track.id + '.json'), full && full.replace(/\.[a-z0-9]+$/i, '.lrc')] : [];
-    const found = places.find((file) => file && fs.existsSync(file));
+    let found = places.find((file) => file && fs.existsSync(file));
+    if (!found && track && url.searchParams.get('online') === '1') found = await fetchLyrics(track, path.join(DATA_DIR, 'lyrics')).catch(() => null);
     if (!found) { res.writeHead(404); res.end('No lyrics'); return; }
     serveFile(req, res, found, { contentType: 'text/plain; charset=utf-8', cacheControl: 'no-cache' });
     return;

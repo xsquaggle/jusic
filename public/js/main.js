@@ -358,7 +358,7 @@ function toggleLyrics() {
     track: () => { const t = current(); return t && { id: t.id, title: t.title, artist: [t.artist, ...t.features].filter(Boolean).join(', ') || 'Unknown artist', cover: t.art ? '/api/art/' + encodeURIComponent(t.art) : null }; },
     time: () => player.audio.currentTime, duration: () => (Number.isFinite(player.audio.duration) ? player.audio.duration : current()?.duration || 0),
     playing: () => !player.audio.paused, seek, toggle, prev, next: () => next(false), level: bassLevel,
-    lyrics: (track) => fetch('/api/lyrics/' + track.id).then((r) => (r.ok ? r.text() : null)),
+    lyrics: (track) => fetch('/api/lyrics/' + track.id + (store.settings.lyricsOnline === false ? '' : '?online=1')).then((r) => (r.ok ? r.text() : null)),
   });
 }
 

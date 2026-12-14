@@ -6,6 +6,12 @@
       "runtimeExecutable": "node",
       "runtimeArgs": ["prototypes/serve.js"],
       "port": 5190
+    },
+    {
+      "name": "jusic-dev",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["server.js", "--port", "5176", "--no-open"],
+      "port": 5176
     }
   ]
 }

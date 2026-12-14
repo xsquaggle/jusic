@@ -349,7 +349,7 @@ async function run() {
       await sleep(1500);
       report.conditions[size] = await page.eval(`innerWidth + ' x ' + innerHeight + ' CSS px (window ' + outerWidth + ' x ' + outerHeight + '), scale ' + devicePixelRatio + ', screen ' + screen.width + ' x ' + screen.height`);
       const seen = (await page.eval('document.visibilityState')) === 'visible';
-      if (seen) report.conditions.refresh = (await page.eval(`new Promise((done) => { let n = 0; const t = performance.now(); const f = () => (++n < 120 ? requestAnimationFrame(f) : done(Math.round(120000 / (performance.now() - t)))); requestAnimationFrame(f); })`)) + ' Hz (frames a second the page is offered)';
+      if (seen) report.conditions.refresh = (await page.eval(`new Promise((done) => { setTimeout(() => done(0), 4000); let n = 0; const t = performance.now();   /* 0: no frames are being drawn (a locked screen) */ const f = () => (++n < 120 ? requestAnimationFrame(f) : done(Math.round(120000 / (performance.now() - t)))); requestAnimationFrame(f); })`)) + ' Hz (frames a second the page is offered)';
       fs.mkdirSync(path.join(ROOT, 'design/captures/raw'), { recursive: true });
       if (seen) await page.screenshot(path.join(ROOT, `design/captures/raw/perf-${label}-${size}.png`));
       for (let n = 1; n <= runs; n++) {

@@ -52,6 +52,8 @@ function playbackSection() {
       (on) => { setSetting('normalize', on); refreshLevel(); }),
     switchRow('Reduce motion', 'Keeps the glass still: no swells, drifts or springs. Windows\' own setting is always respected as well.', Boolean(s.reduceMotion),
       (on) => { setSetting('reduceMotion', on); document.documentElement.classList.toggle('reduce-motion', on); }),
+    switchRow('Find lyrics online', 'When a song has no lyrics file, its title and artist are sent to lrclib.net once and the timed lyrics are kept on this PC. It is the only thing Jusic ever asks the internet for.', s.lyricsOnline !== false,
+      (on) => setSetting('lyricsOnline', on)),
   );
 }
 
