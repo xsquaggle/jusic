@@ -72,10 +72,10 @@ function savedBounds() {
   return b;
 }
 
-/** Where the window is, kept in memory as it changes and written once, on the way out. */
+/** Where the window is, kept in memory as it changes and written once, on the way out (never by a measurement run). */
 let placed = null;
 function notePlace() { if (win && !win.isMinimized()) placed = { ...win.getNormalBounds(), maximized: win.isMaximized() }; }
-function savePlace() { if (placed) try { fs.writeFileSync(STATE_FILE, JSON.stringify(placed)); } catch { /* not worth failing over */ } }
+function savePlace() { if (placed && !perf) try { fs.writeFileSync(STATE_FILE, JSON.stringify(placed)); } catch { /* not worth failing over */ } }
 
 /** Exactly our own page: not merely an address that starts like it. */
 const sameOrigin = (url) => { try { return new URL(url).origin === origin; } catch { return false; } };   // exactly ours, not merely starting like it
