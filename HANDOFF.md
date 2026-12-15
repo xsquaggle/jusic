@@ -53,10 +53,14 @@ CPU and GPU with the view open and the demo song playing (second monitor, one ru
 | Polished | maximised | 2.44% | 5.17% | 2.02% / 4.91% |
 | Glass letters, first pass (15 Dec) | default | 1.89% | 6.28% | 1.19% / 2.53% |
 | Glass letters, first pass | maximised | 3.57% | 9.8% | 2.35% / 4.98% |
-| Glass letters after the audits, frost | default | 1.96% | 5.49% | 1.34% / 2.1% |
-| Glass letters after the audits, frost | maximised | 1.88% | 4.59% | 1.41% / 2.42% |
+| Glass letters after four audits, frost | default | 1.96% | 5.49% | 1.34% / 2.1% |
+| Glass letters after four audits, frost | maximised | 1.88% | 4.59% | 1.41% / 2.42% |
+| **Final, frost** (all five audits; `lyrics-5-frost`) | default | 1.7% | 4.42% | 1.13% / 2.1% |
+| **Final, frost** | maximised | 1.53% | 5.49% | 1.2% / 2.39% |
+| **Final, clear** (`lyrics-5-clear`) | default | 1.5% | 5.39% | 1.06% / 1.93% |
+| **Final, clear** | maximised | 1.46% | 5.95% | 1.09% / 2.14% |
 
-The first pass of the glass letters went to 9.8% in its worst second when maximised (over the owner's 7%); hiding lines that are out of range and the lighter glow brought it back, and memory fell from about 1,070 MB to 700 MB. As it stands: inside the owner's limits (7% the highest while music plays, never 10%), a little over the 5% aim in the worst second at the default size. The clear finish has not been measured on its own. The cost is the compositor (the GPU process is about 60% of it), so the next saving, if wanted, is fewer blurred layers or a lower step rate, not script. The view costs nothing while it is closed, and a looked-up song costs one small request, once.
+The first pass of the glass letters went to 9.8% in its worst second when maximised (over the owner's 7%); hiding lines that are out of range and the lighter glow brought it back, and memory fell from about 1,070 MB to 700 MB. As it stands, both finishes: about 1.5 to 1.7% mean, a worst second between 4.4% and 6%, inside the owner's limits (7% the highest while music plays, never 10%) and a little over the 5% aim in three of the four worst seconds. One run each, with his own programs running, so the worst seconds carry that noise. The cost is the compositor (the GPU process is about 60% of it), so the next saving, if wanted, is fewer blurred layers or a lower step rate, not script. The view costs nothing while it is closed, and a looked-up song costs one small request, once.
 
 A builder agent for this pass was refused by the permission system (it would have committed, pushed and started the test app on its own), so the changes were applied in this session. Ask the owner before delegating work that commits or launches things.
 
@@ -180,7 +184,7 @@ My reading: this sits inside his standing motion rule (the glass stays still whi
 
 ## Budgets so far
 
-- Runtime code against `main`, counted 15 December: **+2,636 / -43 lines** (`git diff --shortstat main -- public lib server.js desktop package.json`), **about 140 over the allowance of +2,500** until stage 4 takes the old interface away. The lyrics are 755 of it (`lyrics.js` 498, `lyrics.css` 178, `lib/lrclib.js` 79); the audits' fixes account for most of the growth since the 13th. Choosing one finish gives some back. Stage 4 removes the spike page (260), `styles.css` (2,116) and `fx.js`, so the finished figure should land well under; until then nothing else large should be added. Before the lyrics it was +1,516 / -40, with the old interface still in place (the shell 187, kiln 249, glass 150, ribbon 71, palette 120, loop 58, vlist 54, `frosted.css` 134, the spike page 260, engine and settings about +190, server +45). The spike page goes when stage 4 lands, and stage 4 replaces `styles.css` (2,116 lines) and removes `fx.js` and the old layout code. Allowance: +2,500, aim +1,800.
+- Runtime code against `main`, counted 15 December: **+2,648 / -43 lines** (`git diff --shortstat main -- public lib server.js desktop package.json`), **about 150 over the allowance of +2,500** until stage 4 takes the old interface away. The lyrics are 767 of it (`lyrics.js` 510, `lyrics.css` 178, `lib/lrclib.js` 79); the audits' fixes account for most of the growth since the 13th. Choosing one finish gives some back. Stage 4 removes the spike page (260), `styles.css` (2,116) and `fx.js`, so the finished figure should land well under; until then nothing else large should be added. Before the lyrics it was +1,516 / -40, with the old interface still in place (the shell 187, kiln 249, glass 150, ribbon 71, palette 120, loop 58, vlist 54, `frosted.css` 134, the spike page 260, engine and settings about +190, server +45). The spike page goes when stage 4 lands, and stage 4 replaces `styles.css` (2,116 lines) and removes `fx.js` and the old layout code. Allowance: +2,500, aim +1,800.
 - GLSL: about 170 lines (allowance about 400).
 - Tools: 809 lines (`tools/perf/` 686, `tools/capture/shot.js` 56, `tools/demo/make-covers.js` 43, `tools/media-overlay.ps1` 24). Slightly over the aim of 800; the old Mercury capture scripts in `tools/capture/` (about 760 lines) are not counted and can go once nothing needs them.
 - Binary assets added to `public/`: none. (The demo covers, 55 KB, live in `tools/demo/`.)
