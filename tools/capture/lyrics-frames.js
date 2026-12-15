@@ -4,7 +4,7 @@
  * measurement launch has open (DevTools on 127.0.0.1:9333). The song is run up to each moment
  * for a second and a half first, so the picture shows the view in motion, not a posed still.
  *
- *   node tools/capture/lyrics-frames.js <out-folder> [--at 18.4,21.2,57] [--size 1600x900] [--scale 1] [--blue]
+ *   node tools/capture/lyrics-frames.js <out-folder> [--at 18.4,21.2,57] [--size 1600x900] [--scale 1] [--blue] [--finish clear]
  *                                       [--burst 20.9]   six quick frames from that moment on: a line change in flight
  */
 const fs = require('fs');
@@ -29,13 +29,13 @@ const ROOT = path.resolve(__dirname, '..', '..');
   await page.send('Page.navigate', { url: origin + '/spike.html' + (args.includes('--blue') ? '?blue' : '') });
   await sleep(900);
   await page.eval('spike.ready.then(() => 1)');
-  await page.eval('(spike.lyrics({ fullscreen: false }), 1)');
+  await page.eval('(spike.lyrics({ fullscreen: false, finish: ' + JSON.stringify(arg('finish', 'frost')) + ' }), 1)');
   await sleep(1200);
   for (const at of arg('at', '18.4,21.25,57').split(',').map(Number)) {
     await page.eval(`(async () => { if (spike.playing) spike.toggle(); spike.seekTo(226 - ${at - 1.5}); spike.toggle(); })()`);
     await sleep(1500);
     const { data } = await page.send('Page.captureScreenshot', { format: 'png' });
-    const file = path.join(out, `lyrics-${args.includes('--blue') ? 'blue-' : ''}${String(at).replace('.', '_')}.png`);
+    const file = path.join(out, `lyrics-${arg('finish', 'frost')}-${args.includes('--blue') ? 'blue-' : ''}${String(at).replace('.', '_')}.png`);
     fs.writeFileSync(file, Buffer.from(data, 'base64'));
     console.log('wrote ' + path.relative(ROOT, file));
   }

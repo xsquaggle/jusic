@@ -87,6 +87,8 @@ function ensureGraph() {
 }
 
 export const getAnalyser = () => analyser;
+/** How long after the player's clock the sound is actually heard (a Bluetooth speaker can be a quarter of a second behind). */
+export const outputLatency = () => (ctx && ctx.outputLatency) || 0;
 
 /**
  * Send playback to an output device ('' for the system default).

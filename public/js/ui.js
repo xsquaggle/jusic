@@ -902,6 +902,7 @@ export function openEraPicker(trackIds) {
 
 const SHORTCUTS = [
   [['Space'], 'Play / pause'],
+  [['L'], 'Lyrics, full screen'],
   [['→'], 'Forward 5s'],
   [['←'], 'Back 5s'],
   [['Shift', '→'], 'Next track'],

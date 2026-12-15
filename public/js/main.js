@@ -6,7 +6,7 @@ import { initArt, warmThumbnails, thumbUrl } from './art.js';
 import {
   player, current, onPlayer, playList, toggle, next, prev,
   seek, nudge, setVolume, toggleMute, reshuffle, clearQueue, addToQueue, cue,
-  updateMediaSession, initLoudness, getAnalyser,
+  updateMediaSession, initLoudness, getAnalyser, outputLatency,
 } from './player.js';
 import { startVisualizer } from './viz.js';
 import { openLyrics, closeLyrics, lyricsOpen, kick as kickLyrics } from './lyrics.js';
@@ -356,8 +356,9 @@ function toggleLyrics() {
   if (lyricsOpen()) { closeLyrics(); return; }
   openLyrics({
     track: () => { const t = current(); return t && { id: t.id, title: t.title, artist: [t.artist, ...t.features].filter(Boolean).join(', ') || 'Unknown artist', cover: t.art ? '/api/art/' + encodeURIComponent(t.art) : null }; },
-    time: () => player.audio.currentTime, duration: () => (Number.isFinite(player.audio.duration) ? player.audio.duration : current()?.duration || 0),
+    time: () => player.audio.currentTime - outputLatency(), duration: () => (Number.isFinite(player.audio.duration) ? player.audio.duration : current()?.duration || 0),
     playing: () => !player.audio.paused, seek, toggle, prev, next: () => next(false), level: bassLevel,
+    finish: store.settings.lyricsFinish, setFinish: (name) => setSetting('lyricsFinish', name),
     lyrics: (track) => fetch('/api/lyrics/' + track.id + (store.settings.lyricsOnline === false ? '' : '?online=1')).then((r) => (r.ok ? r.text() : null)),
   });
 }
@@ -549,6 +550,8 @@ function wireKeyboard() {
 
     if (typing) return;
     if (event.metaKey || event.ctrlKey || event.altKey) return;
+    // Under the lyrics only the playing keys work (the rest would open things nobody can see), and a button in focus keeps its own Space.
+    if (lyricsOpen() && (event.target.closest?.('.lyrics button') || !/^( |Arrow\w+|[lfmsr])$/i.test(event.key))) return;
 
     switch (event.key) {
       case ' ':
@@ -602,7 +605,7 @@ function handleLetter(event) {
       break;
     }
     case '?': ui.openShortcuts(); break;
-    case 'l': toggleLyrics(); break;
+    case 'l': if (!event.repeat) toggleLyrics(); break;
     case ',': openSettings(); break;
     case '.': openSettings({ focus: 'eq' }); break;
     default: break;

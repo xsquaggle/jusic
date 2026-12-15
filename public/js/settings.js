@@ -22,7 +22,8 @@ function pop(node) {
 
 /** A row with a switch: a name, a line about it, and anything extra (a slider) beside the switch. */
 function switchRow(title, about, on, onChange, extra = null) {
-  const button = h('button.switch', { role: 'switch', 'aria-label': title, 'aria-checked': String(on), class: on ? 'is-on' : '' }, h('i'));
+  const id = 'about-' + title.toLowerCase().replace(/\W+/g, '-');
+  const button = h('button.switch', { role: 'switch', 'aria-label': title, 'aria-describedby': id, 'aria-checked': String(on), class: on ? 'is-on' : '' }, h('i'));
   button.addEventListener('click', () => {
     const next = button.getAttribute('aria-checked') !== 'true';
     button.setAttribute('aria-checked', String(next));
@@ -30,7 +31,7 @@ function switchRow(title, about, on, onChange, extra = null) {
     onChange(next);
   });
   return h('div.setting-head', { style: { gridTemplateColumns: '1fr auto auto', alignItems: 'center', marginBottom: '10px' } },
-    h('div', null, h('b', null, title), h('p', null, about)), extra, button);
+    h('div', null, h('b', null, title), h('p', { id }, about)), extra, button);
 }
 
 /** How tracks follow each other, how loud they are, and whether the glass moves. */

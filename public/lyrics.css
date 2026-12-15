@@ -11,6 +11,8 @@
 
 .lyrics {
   --ly-a: 255 112 102; --ly-b: 255 166 140;       /* the cover's two colours, set by the script */
+  --ink-a: 255 68 59; --ink-b: 255 185 163;       /* the same two as ink: full strength, lifted toward white */
+  --g-top: .74; --g-mid: .46; --g-low: .52; --rim: .42; --rim-w: 0;      /* the glass of the letters being sung: frosted */
   --ly-size: clamp(30px, 2.5vw + 2.3vh, 104px);
   position: fixed; inset: 0; z-index: 900; overflow: hidden; opacity: 0;
   display: grid; grid-template-columns: minmax(280px, 35vw) 1fr;
@@ -18,7 +20,9 @@
   font: 500 16px/1.3 Montserrat, 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
-.lyrics.is-idle { cursor: none; }
+.lyrics.is-idle, .lyrics.is-idle * { cursor: none; }
+.lyrics:focus { outline: none; }
+.lyrics :focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 .lyrics :where(.glass) { position: relative; }
 .lyrics .glass { isolation: isolate; }
 .lyrics .glass-bake {
@@ -35,11 +39,11 @@
    side, and fall away to the dark room between them. */
 .ly-wash {
   position: absolute; inset: -12%; width: 124%; height: 124%; will-change: transform;
-  -webkit-mask-image: radial-gradient(34% 50% at 26% 50%, #000 0, rgb(0 0 0 / .6) 38%, rgb(0 0 0 / .16) 72%, transparent), radial-gradient(62% 26% at 66% 97%, rgb(0 0 0 / .9) 0, transparent);
+  -webkit-mask-image: radial-gradient(34% 50% at 26% 50%, #000 0, rgb(0 0 0 / .6) 38%, rgb(0 0 0 / .16) 72%, transparent), radial-gradient(62% 26% at 66% 97%, rgb(0 0 0 / .9) 0, transparent), radial-gradient(44% 60% at 70% 44%, rgb(0 0 0 / .18) 0, transparent);
 }
 .ly-veil {
   background:
-    radial-gradient(52% 70% at 72% 44%, rgb(3 1 2 / .8) 0, rgb(3 1 2 / .5) 60%, transparent),
+    radial-gradient(52% 70% at 72% 44%, rgb(3 1 2 / .5) 0, rgb(3 1 2 / .26) 60%, transparent),
     radial-gradient(120% 110% at 26% 50%, transparent 36%, rgb(0 0 0 / .7));
 }
 /* A little grain, so the big soft gradients never band. */
@@ -47,63 +51,98 @@
   content: ''; position: absolute; inset: 0; opacity: .055;
   background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .9 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
 }
-.ly-brand { position: absolute; left: 6.5vw; top: 33px; display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; letter-spacing: -.01em; opacity: .5; }
+.ly-brand { position: absolute; left: 4.6vw; top: 33px; display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; letter-spacing: -.01em; opacity: .5; }
 .ly-brand svg { width: 18px; height: 21px; fill: none; stroke: #fff; stroke-width: 7.5; stroke-linecap: round; }
 .ly-brand circle { fill: #fff; stroke: none; }
 
 /* ------------------------------------------------------------------ side --- */
-.ly-side { will-change: transform; position: relative; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; padding: 0 2vw 2vh 6.5vw; min-width: 0; }
-.ly-cover { --s: min(24.5vw, 43vh); width: var(--s); height: var(--s); flex: none; }
-.ly-cover img { position: absolute; z-index: -2; inset: 5.5%; width: 89%; height: 89%; object-fit: cover; border-radius: 7.5%; }
-.ly-title { margin-top: 1.25em; max-width: 100%; font-size: clamp(20px, 1.75vw, 36px); font-weight: 750; letter-spacing: -.018em; line-height: 1.15; text-wrap: balance; }
-.ly-artist { margin-top: .3em; font-size: clamp(14px, 1.1vw, 22px); color: rgb(255 255 255 / .66); }
-.ly-seek { width: min(24.5vw, 43vh); border-radius: 2px; }
+.ly-side { will-change: transform; position: relative; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; padding: 0 2vw 2vh 4.6vw; min-width: 0; }
+.ly-cover { --s: min(26vw, 46vh); width: var(--s); height: var(--s); flex: none; }
+.ly-cover img, .ly-note { position: absolute; z-index: -2; inset: 5.5%; width: 89%; height: 89%; object-fit: cover; border-radius: 7.5%; }
+/* No cover: the mark, in the empty frame. */
+.ly-note { display: none; padding: 26%; box-sizing: border-box; fill: none; stroke: rgb(255 255 255 / .42); stroke-width: 4.5; stroke-linecap: round; background: radial-gradient(circle at 50% 30%, rgb(255 255 255 / .1), rgb(255 255 255 / .02)); }
+.ly-note circle { fill: rgb(255 255 255 / .42); stroke: none; }
+.ly-cover.is-bare .ly-note { display: block; }
+.ly-cover.is-bare img { display: none; }
+.ly-title { margin-top: 1.25em; max-width: 100%; font-size: clamp(24px, 2.2vw, 44px); font-weight: 800; letter-spacing: -.018em; line-height: 1.15; text-wrap: balance; }
+.ly-artist { margin-top: .3em; font-size: clamp(14px, 1.1vw, 22px); color: rgb(255 255 255 / .86); text-shadow: 0 1px 10px rgb(0 0 0 / .5); }
+.ly-seek { width: min(26vw, 46vh); border-radius: 2px; }
 .ly-seek i { display: block; height: 100%; border-radius: 2px; transform-origin: 0 50%; transform: scaleX(0); background: linear-gradient(90deg, rgb(var(--ly-a)), #fff); }
 .ly-seek { cursor: pointer; background-clip: content-box; box-sizing: content-box; padding: 10px 0; margin-top: calc(1.7em - 10px); height: 3px; background-color: rgb(255 255 255 / .16); overflow: visible; }
 .ly-seek i { border-radius: 2px; box-shadow: 0 0 10px rgb(var(--ly-a) / .7); }
 /* The three bowls: there while the pointer is moving, gone when it rests. */
-.ly-bowls { display: flex; align-items: center; justify-content: center; gap: 22px; width: min(24.5vw, 43vh); margin-top: 1.5em; transition: opacity .3s; }
+.ly-bowls { display: flex; align-items: center; justify-content: center; gap: 22px; width: min(26vw, 46vh); margin-top: 1.5em; transition: opacity .3s; }
 .ly-bowl { width: 52px; height: 52px; border: 0; padding: 0; border-radius: 50%; background: none; cursor: pointer; display: grid; place-items: center; transition: transform .3s cubic-bezier(.3, 1.6, .5, 1); }
 .ly-bowl--play { width: 68px; height: 68px; }
 .ly-bowl svg { width: 38%; height: 38%; fill: #fff; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .5)); }
-.ly-bowl .glass-hot { opacity: 0; transition: opacity .16s; }
-.ly-bowl:hover .glass-hot { opacity: .5; }
+.ly-bowl .glass-hot, .ly-close .glass-hot { opacity: 0; transition: opacity .16s; }
+.ly-bowl:hover .glass-hot, .ly-close:hover .glass-hot { opacity: .5; }
 .ly-bowl:active { transform: scale(.94) translateY(1px); transition-duration: .06s; }
 .ly-bowl:active .glass-hot { opacity: 1; }
 .is-idle .ly-bowls { opacity: 0; }
-.ly-times { display: flex; justify-content: space-between; width: min(24.5vw, 43vh); margin-top: .55em; font-size: clamp(12px, .8vw, 15px); color: rgb(255 255 255 / .58); font-variant-numeric: tabular-nums; }
+.is-idle .ly-bowls:focus-within, .is-idle .ly-close:focus-visible { opacity: 1; }
+.ly-times { display: flex; justify-content: space-between; width: min(26vw, 46vh); margin-top: .55em; font-size: clamp(12px, .8vw, 15px); color: rgb(255 255 255 / .84); text-shadow: 0 1px 10px rgb(0 0 0 / .5); font-variant-numeric: tabular-nums; }
 
 /* ----------------------------------------------------------------- words --- */
 .ly-stage { position: relative; min-width: 0; margin-left: 2.5vw; }
+/* The frosted finish: the words sit in a slab of the same glass as the cover's frame, lighter than the room, level with
+   the cover's top and the buttons' bottom. New colours pour through it. */
+.ly-pane { position: absolute; inset: 12vh 5.6vw 14vh -3.4vw; border-radius: 46px; background: linear-gradient(172deg, rgb(255 255 255 / .11), rgb(var(--ly-b) / .06) 42%, rgb(var(--ly-a) / .13)); }
+.lyrics[data-finish="clear"] .ly-pane { display: none; }
 .ly-lines { position: absolute; inset: 0; font-size: var(--ly-size); }
 .ly-line {
-  position: absolute; left: 0; top: 0; width: min(92%, 21em); margin: 0; opacity: 0;
+  position: absolute; left: 0; top: 0; width: min(82%, 21em); margin: 0; opacity: 0; visibility: hidden;
   font-size: 1em; font-weight: 800; line-height: 1.13; letter-spacing: -.024em; text-wrap: balance;
-  color: color-mix(in srgb, rgb(var(--ly-b)) 38%, #fff);        /* waiting and sung lines carry a little of the cover */
-  transform-origin: 0 50%; will-change: transform, opacity; cursor: pointer;
+  color: transparent; transform-origin: 0 50%; will-change: transform, opacity; cursor: pointer;
 }
 /* Depth of focus: the further a line is from the one being sung, the softer it is. */
 .ly-line[data-d="1"] { filter: none; }
-.ly-line[data-d="2"] { filter: blur(.8px); }
-.ly-line[data-d="3"] { filter: blur(1.8px); }
-.ly-line[data-d="4"] { filter: blur(3px); }
+.ly-line[data-d="2"] { filter: blur(1.4px); }
+.ly-line[data-d="3"] { filter: blur(3px); }
+.ly-line[data-d="4"] { filter: blur(5px); }
 .ly-line:hover { filter: none; }
+@media (prefers-contrast: more) { .ly-line[data-d] { filter: none; } }
 
-/* A word is drawn twice: dim underneath, and bright with a glow on top. The bright copy is
-   uncovered from the left as the word is sung (--x, in pixels, set by the script), behind a soft
-   edge, and the whole word rises a touch while it is held (--lift, 0 to 1). */
-.w { position: relative; display: inline-block; }
+/* Letters of glass. A waiting word is frosted glass lit from above, taking the cover's colours toward its foot. The
+   voice fills it with the cover's ink: --ink runs from one of the cover's colours to the other along the line (--u,
+   how far along its row the word is, set by the script). A line already sung keeps a stain of that ink. */
+.w {
+  position: relative; display: inline-block;
+  --ink: color-mix(in oklab, rgb(var(--ink-a)), rgb(var(--ink-b)) calc(var(--u, .5) * 100%));
+  background: linear-gradient(176deg, #fff 10%, color-mix(in oklab, rgb(var(--ink-b)) 60%, #fff) 50%, color-mix(in oklab, rgb(var(--ink-a)) 45%, #d8d8e2) 100%);
+  -webkit-background-clip: text; background-clip: text;
+}
+.ly-line.is-sung .w { background-image: linear-gradient(176deg, color-mix(in oklab, var(--ink), #fff 25%) 14%, var(--ink) 62%); }
+/* The word being waited for is quieter than the ink that will fill it, and its rim goes as the ink arrives (--sung, 0 to 1). */
 .ly-line.is-active .w {
-  color: color-mix(in srgb, rgb(var(--ly-b)) 45%, rgb(255 255 255 / .62));
-  transform: translateY(calc(var(--lift, 0) * -.045em)) scale(calc(1 + .03 * var(--swell, 0)));
+  background-image: linear-gradient(176deg, rgb(255 255 255 / var(--g-top)) 12%, rgb(255 255 255 / var(--g-mid)) 55%, rgb(var(--ink-b) / var(--g-low)) 100%);
+  -webkit-text-stroke: var(--rim-w) rgb(255 255 255 / calc(var(--rim) * (1 - var(--sung, 0)))); paint-order: stroke fill;
+  transform: translateY(calc(var(--lift, 0) * var(--hold, 1) * -.045em)) scale(calc(1 + .03 * var(--swell, 0)));
   --g: calc(var(--glow, 1) * (.4 + .6 * var(--heat, 1)));       /* how strongly this word glows: hot while sung, cooling after, fading as the line lets go */
 }
-.ly-line.is-active .w::after {
-  content: attr(data-w); position: absolute; inset: -.6em; padding: .6em; pointer-events: none;
-  /* White-hot as it is sung, cooling to the cover's colour: light pools beneath the letters and their tops stay crisp. */
-  color: color-mix(in srgb, rgb(var(--ly-b)) calc(38% - 38% * var(--heat, 1)), #fff);
-  text-shadow: 0 0 .04em rgb(255 255 255 / calc(.6 * var(--g))), 0 .05em .16em rgb(var(--ly-a) / calc(.62 * var(--g))), 0 .2em .7em rgb(var(--ly-a) / calc(.3 * var(--g))), 0 .42em 2.2em rgb(var(--ly-b) / calc(.16 * var(--g)));
-  -webkit-mask-image: linear-gradient(90deg, #000 calc(.6em + var(--x, -40px) - .22em), transparent calc(.6em + var(--x, -40px) + .22em));
+/* The clear finish: no slab, and the letters being sung are clear glass: a hairline rim around a dark body in the cover's
+   colour (a solid colour, painted over the inner half of the rim, so the overlaps inside the typeface's letters never show). */
+.lyrics[data-finish="clear"] .ly-line.is-active .w { background: none; color: color-mix(in srgb, rgb(var(--ink-a)) 30%, rgb(30 26 30)); --rim-w: .024em; --rim: .6; }
+/* The ink and its lip: two more copies of the word, uncovered from the left as it is sung (--x, in pixels, set by the
+   script) behind a soft, leaning edge. */
+.ly-line.is-active .w.on::before, .ly-line.is-active .w.on::after {         /* .on: only once the ink has reached the word */
+  content: attr(data-w) / ""; position: absolute; inset: -.6em; padding: .6em; pointer-events: none; -webkit-text-stroke: 0;
+  --f: calc(.6em + var(--x, -40px));
+}
+/* The ink is poured from the cover: over its own colour lies the cover's field of colour (--ink-img, set by the script
+   for each song), so no two covers write alike. White-hot while it is sung, deep once it settles; light pools beneath. */
+.ly-line.is-active .w.on::after {
+  color: transparent;
+  background: linear-gradient(rgb(255 255 255 / calc(.36 * var(--heat, 1))) 0 0), var(--ink-img, none) calc(var(--u, .5) * 100%) 40% / max(340%, 20em) 300% no-repeat, linear-gradient(var(--ink) 0 0);
+  background-blend-mode: normal, soft-light, normal;       /* the field shades the ink, it never whitens it: white means "being sung" */
+  -webkit-background-clip: text; background-clip: text;
+  filter: drop-shadow(0 .2em .32em rgb(var(--ly-a) / calc(.4 * var(--g))));
+  -webkit-mask-image: linear-gradient(98deg, #000 calc(var(--f) - .22em), transparent calc(var(--f) + .22em));
+}
+/* The lip: the leading edge of the ink catches the light, the way poured liquid does (--lip: only while it flows). */
+.ly-line.is-active .w.on::before {
+  z-index: 1; color: #fff; opacity: var(--lip, 0); text-shadow: 0 0 .14em rgb(255 255 255 / .75);
+  -webkit-mask-image: linear-gradient(98deg, transparent calc(var(--f) - .52em), #000 calc(var(--f) - .08em), transparent calc(var(--f) + .2em));
 }
 
 /* The pool of light that travels with the wipe. */
@@ -126,10 +165,9 @@
 .ly-empty { position: absolute; left: 0; top: 30%; width: min(92%, 12em); font-size: var(--ly-size); display: flex; flex-direction: column; }
 .ly-empty b { font-weight: 800; line-height: 1.08; letter-spacing: -.028em; text-wrap: balance; }
 .ly-empty span { margin-top: .5em; font-size: .42em; font-weight: 500; color: rgb(255 255 255 / .66); }
-.ly-empty em { margin-top: 2.2em; font-size: .26em; font-style: normal; font-weight: 500; letter-spacing: .02em; color: rgb(255 255 255 / .42); }
+.ly-empty em { margin-top: 2.2em; font-size: max(15px, .26em); line-height: 1.45; font-style: normal; font-weight: 500; letter-spacing: .02em; color: rgb(255 255 255 / .72); }
 
-.ly-close { position: absolute; right: 22px; top: 22px; width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgb(255 255 255 / .09); cursor: pointer; transition: opacity .2s, background .15s; }
-.ly-close:hover { background: rgb(255 255 255 / .18); }
+.ly-close { position: absolute; right: 22px; top: 22px; width: 44px; height: 44px; border: 0; padding: 0; border-radius: 50%; background: none; cursor: pointer; transition: opacity .2s; }
 .ly-close svg { width: 20px; height: 20px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; display: block; margin: auto; }
 .is-idle .ly-close { opacity: 0; }
 

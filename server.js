@@ -545,7 +545,7 @@ async function handleApi(req, res, url) {
     const full = track && library.absPath(track);
     const places = track ? [path.join(DATA_DIR, 'lyrics', track.id + '.lrc'), path.join(DATA_DIR, 'lyrics', track.id + '.json'), full && full.replace(/\.[a-z0-9]+$/i, '.lrc')] : [];
     let found = places.find((file) => file && fs.existsSync(file));
-    if (!found && track && url.searchParams.get('online') === '1') found = await fetchLyrics(track, path.join(DATA_DIR, 'lyrics')).catch(() => null);
+    if (!found && track && url.searchParams.get('online') === '1' && state.settings?.lyricsOnline !== false) found = await fetchLyrics(track, path.join(DATA_DIR, 'lyrics')).catch(() => null);
     if (!found) { res.writeHead(404); res.end('No lyrics'); return; }
     serveFile(req, res, found, { contentType: 'text/plain; charset=utf-8', cacheControl: 'no-cache' });
     return;
@@ -572,7 +572,12 @@ async function handleApi(req, res, url) {
 }
 
 const server = http.createServer((req, res) => {
-  const url = new URL(req.url, 'http://localhost');
+  // Only this PC's own pages may talk to the server. A web page open in a browser cannot reach it through that
+  // browser (its requests are marked cross-site), nor by pointing a name of its own at 127.0.0.1 (the Host says so).
+  const host = req.headers.host, site = req.headers['sec-fetch-site'], port = req.socket.localPort;
+  if ((host !== '127.0.0.1:' + port && host !== 'localhost:' + port) || (site && site !== 'same-origin' && site !== 'none')) { res.writeHead(403); res.end('Forbidden'); return; }
+  let url;
+  try { url = new URL(req.url, 'http://localhost'); decodeURIComponent(url.pathname); } catch { res.writeHead(400); res.end('Bad request'); return; }
   if (url.pathname.startsWith('/api/')) {
     handleApi(req, res, url).catch((err) => {
       console.error(err);

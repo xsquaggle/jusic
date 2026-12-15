@@ -37,6 +37,11 @@ export function glass(el, { mode = MODE.glass, shape = null, radius = 24, rim = 
   return s;
 }
 
+/** Forgets the surfaces inside an element that is going away. */
+export function unglass(root) {
+  for (const [el, s] of surfaces) if (root.contains(el)) { observer.unobserve(el); clearTimeout(s.timer); surfaces.delete(el); }
+}
+
 const observer = new ResizeObserver((entries) => {
   for (const entry of entries) {
     const s = surfaces.get(entry.target);

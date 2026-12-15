@@ -156,7 +156,7 @@ window.spike = {
     seek: (seconds) => { position = seconds; since = performance.now(); lines(); },
     lyrics: async (track) => (window.__demo ? window.__demo.lyrics : fetch('/api/lyrics/' + track.id).then((r) => (r.ok ? r.text() : null))),
     toggle, next: () => show(playing + 1, true), prev: () => show(playing - 1, true),
-    palette: false, ...options,
+    palette: false, finish: new URLSearchParams(location.search).get('finish'), ...options,
   }),
   ready: show(0, false),
 };

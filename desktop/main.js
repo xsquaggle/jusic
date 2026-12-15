@@ -77,6 +77,9 @@ let placed = null;
 function notePlace() { if (win && !win.isMinimized()) placed = { ...win.getNormalBounds(), maximized: win.isMaximized() }; }
 function savePlace() { if (placed) try { fs.writeFileSync(STATE_FILE, JSON.stringify(placed)); } catch { /* not worth failing over */ } }
 
+/** Exactly our own page: not merely an address that starts like it. */
+const sameOrigin = (url) => { try { return new URL(url).origin === origin; } catch { return false; } };   // exactly ours, not merely starting like it
+
 function createWindow() {
   const bounds = savedBounds();
   const at = perf && perf.includes('=') ? perf.split('=')[1].split(',').map(Number) : null;
@@ -97,7 +100,7 @@ function createWindow() {
 
   const wc = win.webContents;
   wc.setWindowOpenHandler(() => ({ action: 'deny' }));
-  wc.on('will-navigate', (event, url) => { if (!url.startsWith(origin)) event.preventDefault(); });
+  wc.on('will-navigate', (event, url) => { if (!sameOrigin(url)) event.preventDefault(); });
   wc.on('before-input-event', (event, input) => {             // no menu, so no reload or DevTools keys unless asked for
     if (flag('--dev') && input.type === 'keyDown' && input.key === 'F12') wc.toggleDevTools();
   });
@@ -113,7 +116,7 @@ function lockDown() {
     respond({ cancel: !local });
   });
   // Output device names need the "media" permission; granting it here means no microphone prompt.
-  const allowed = (permission, from) => ['media', 'speaker-selection'].includes(permission) && String(from).startsWith(origin);
+  const allowed = (permission, from) => ['media', 'speaker-selection'].includes(permission) && sameOrigin(from);
   s.setPermissionCheckHandler((wc, permission, from) => allowed(permission, from));
   s.setPermissionRequestHandler((wc, permission, respond, details) => respond(allowed(permission, details.requestingUrl)));
 }
