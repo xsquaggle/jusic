@@ -43,7 +43,7 @@ const listening = (port) => new Promise((done) => {
 async function startServer() {
   let port = 5175;
   try { port = JSON.parse(fs.readFileSync(path.join(ROOT, 'config.json'), 'utf8')).port || port; } catch { /* optional */ }
-  if (await listening(port)) port += 1;                     // the daily app has it: stay out of its way
+  while (await listening(port)) port += 1;                  // the daily app (or a test server) has it: stay out of its way
   fs.mkdirSync(DATA, { recursive: true });
   const log = fs.createWriteStream(path.join(DATA, 'jusic.log'), { flags: 'a' });
   log.write(`\n--- ${new Date().toISOString()} (desktop) ---\n`);

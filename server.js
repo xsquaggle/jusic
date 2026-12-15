@@ -12,7 +12,7 @@ const path = require('path');
 const { URL } = require('url');
 
 const { Library } = require('./lib/library');
-const { fetchLyrics } = require('./lib/lrclib');
+const { fetchLyrics, refreshLyrics, stopRefresh, lyricsStatus } = require('./lib/lrclib');
 
 const ROOT = __dirname;
 const DATA_DIR = path.join(ROOT, 'data');
@@ -147,6 +147,13 @@ function saveLoudnessNow() {
   } catch (err) {
     console.error('could not save loudness:', err.message);
   }
+}
+
+const LYRICS_DIR = path.join(DATA_DIR, 'lyrics');
+/** Where a track's lyrics can be: ours first, then a .lrc beside the music file (only ever read). */
+function lyricsPlaces(track) {
+  const full = library.absPath(track);
+  return [path.join(LYRICS_DIR, track.id + '.lrc'), path.join(LYRICS_DIR, track.id + '.json'), full && full.replace(/\.[a-z0-9]+$/i, '.lrc')].filter(Boolean);
 }
 
 const ART_NAME = /^[a-f0-9]{6,32}\.(jpg|jpeg|png|gif|webp|bmp)$/i;
@@ -540,12 +547,18 @@ async function handleApi(req, res, url) {
     return;
   }
 
+  if (route === 'lyrics' && req.method === 'GET') { sendJson(res, 200, await lyricsStatus(LYRICS_DIR)); return; }
+  if (route === 'lyrics/refresh' && req.method === 'POST') {
+    if (url.searchParams.get('stop') === '1') stopRefresh();
+    else if (state.settings?.lyricsOnline === false) { sendJson(res, 409, { error: 'Finding lyrics online is switched off' }); return; }
+    else refreshLyrics(library.tracks, LYRICS_DIR, lyricsPlaces).catch((err) => console.error('lyrics refresh:', err.message));
+    sendJson(res, 200, await lyricsStatus(LYRICS_DIR));
+    return;
+  }
   if (route.startsWith('lyrics/') && req.method === 'GET') {
     const track = library.get(decodeURIComponent(route.slice(7)));
-    const full = track && library.absPath(track);
-    const places = track ? [path.join(DATA_DIR, 'lyrics', track.id + '.lrc'), path.join(DATA_DIR, 'lyrics', track.id + '.json'), full && full.replace(/\.[a-z0-9]+$/i, '.lrc')] : [];
-    let found = places.find((file) => file && fs.existsSync(file));
-    if (!found && track && url.searchParams.get('online') === '1' && state.settings?.lyricsOnline !== false) found = await fetchLyrics(track, path.join(DATA_DIR, 'lyrics')).catch(() => null);
+    let found = track && lyricsPlaces(track).find((file) => fs.existsSync(file));
+    if (!found && track && url.searchParams.get('online') === '1' && state.settings?.lyricsOnline !== false) found = await fetchLyrics(track, LYRICS_DIR).catch(() => null);
     if (!found) { res.writeHead(404); res.end('No lyrics'); return; }
     serveFile(req, res, found, { contentType: 'text/plain; charset=utf-8', cacheControl: 'no-cache' });
     return;

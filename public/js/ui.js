@@ -69,6 +69,7 @@ function tagsFor(track) {
   for (const q of track.qualifiers.slice(0, 2)) tags.push({ text: q });
   if (track.variant) tags.push({ text: 'alt ' + track.variant, cls: 'tag--dupe' });
   if (track.duplicateOf) tags.push({ text: 'copy', cls: 'tag--dupe' });
+  if (store.noLyrics?.has(track.id)) tags.push({ text: 'No lyrics', cls: 'tag--dupe' });
   return tags;
 }
 

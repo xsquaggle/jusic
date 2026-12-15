@@ -38,7 +38,9 @@ async function boot() {
   await initArt();
   await computeEraColors();
   applySettings();
+  const words = await lyricsState();
   ui.render();
+  if (words?.running) followLyrics();                          // one started before this window opened
   ui.renderNowPlaying();
   ui.renderQueue();
   wire();
@@ -169,6 +171,7 @@ function wire() {
   $('#btn-shortcuts').addEventListener('click', ui.openShortcuts);
   $('#btn-settings').addEventListener('click', openSettings);
   $('#btn-rescan').addEventListener('click', rescan);
+  $('#btn-lyrics-refresh').addEventListener('click', refreshLyrics);
   $('#btn-lyrics').addEventListener('click', toggleLyrics);
   for (const button of $$('#side-switch button')) {
     button.addEventListener('click', () => ui.setSideList(button.dataset.side));
@@ -628,13 +631,53 @@ async function rescan() {
     const delta = store.tracks.length - before;
     toast(delta ? `${delta > 0 ? '+' : ''}${delta} tracks - ${plural(store.tracks.length, 'total')}` : 'Library is up to date', 'refresh');
     warmCovers();
+    return true;
   } catch (err) {
     toast('Rescan failed', 'x');
     console.error(err);
+    return false;
   } finally {
     button.disabled = false;
     button.querySelector('span').textContent = 'Rescan library';
   }
+}
+
+/* ------------------------------------------------------------------ lyrics --- */
+
+/** How the lyrics stand; keeps the list of songs known to have none, which the rows show as a tag. */
+async function lyricsState() {
+  try {
+    const status = await api('/api/lyrics');
+    store.noLyrics = new Set(status.missing);
+    return status;
+  } catch { return null; }
+}
+
+/** New songs first, then lyrics for every song without them. Pressed again while it works: stop. */
+async function refreshLyrics() {
+  const button = $('#btn-lyrics-refresh');
+  if (button.dataset.running) { button.querySelector('span').textContent = 'Stopping…'; await api('/api/lyrics/refresh?stop=1', { method: 'POST' }); return; }
+  if (store.settings.lyricsOnline === false) { toast('Turn on "Find lyrics online" in Settings first', 'x'); return; }
+  if (!(await rescan())) return;
+  try { await api('/api/lyrics/refresh', { method: 'POST' }); } catch (err) { toast('Lyrics refresh failed', 'x'); console.error(err); return; }
+  followLyrics();
+}
+
+/** Shows how far the refresh has got, and what it found at the end. */
+async function followLyrics() {
+  const button = $('#btn-lyrics-refresh'), label = button.querySelector('span');
+  button.dataset.running = '1';
+  let status;
+  while ((status = await lyricsState())?.running) {
+    if (label.textContent !== 'Stopping…') label.textContent = status.total ? `Lyrics ${status.done} of ${status.total}` : 'Checking…';
+    await new Promise((done) => setTimeout(done, 1000));
+  }
+  delete button.dataset.running;
+  label.textContent = 'Refresh lyrics';
+  if (!status) return;
+  ui.render();
+  const without = store.tracks.filter((t) => store.noLyrics.has(t.id)).length;
+  toast(status.offline ? 'The lyrics site could not be reached. Try again later.' : `Lyrics found for ${plural(status.found, 'more song')}. ${without} have none online.`, 'refresh');
 }
 
 boot();
