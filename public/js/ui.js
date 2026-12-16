@@ -7,7 +7,10 @@ import {
 } from './store.js';
 import { eras, eraOf, eraColor, eraNames, setEra, isManual, computeEraColors } from './eras.js';
 import { burst, haptic, replay, refreshScrollFx, reducedMotion } from './fx.js';
-import { lazyImage, setArtVar, applyTheme } from './art.js';
+import { lazyImage, setArtVar } from './art.js';
+import { retune, placeBar, fillBar } from './look.js';
+import { paintSeek } from './wave.js';
+import { windowed } from './vlist.js';
 import {
   player, current, upNext, playList, playTrack, playNext, addToQueue,
   removeUpNext, jumpUpNext, moveUpNext,
@@ -40,8 +43,6 @@ export function cacheDom() {
     pbFav: $('#pb-fav'),
     pbCur: $('#pb-cur'),
     pbDur: $('#pb-dur'),
-    pbFill: $('#pb-fill'),
-    pbBuffer: $('#pb-buffer'),
     menu: $('#context-menu'),
     modal: $('#modal'),
     modalCard: $('#modal-card'),
@@ -245,7 +246,8 @@ function renderHero() {
   const art = isSessions || isEras ? representativeArt(store.tracks) : representativeArt(list);
   setArtVar(dom.heroArt, art, true);
   dom.heroArt.classList.toggle('is-empty', !art);
-  dom.heroArt.replaceChildren(...(art ? [] : [icon('disc', 'ic')]));
+  dom.heroArt.querySelector('.ic')?.remove();
+  if (!art) dom.heroArt.append(icon('disc', 'ic'));
 
   const playable = isSessions || isEras ? store.tracks.filter((t) => !t.duplicateOf) : list;
   dom.hero.dataset.count = playable.length;
@@ -253,7 +255,16 @@ function renderHero() {
   $('#hero-shuffle').disabled = !playable.length;
 }
 
+const ROW = 60;
+let onBoard = [], settled = 0;
+/** The glass bar lies under the playing song's row, whether that row exists just now or not. */
+function markPlaying() {
+  const i = onBoard.indexOf(current());
+  placeBar(i < 0 ? null : 8 + i * ROW, ROW);
+}
+
 function renderBoard() {
+  onBoard = [];
   // Rows cascade in when the list itself changes, not when it merely refreshes.
   const boardKey = [store.view.kind, store.view.key, store.query, store.settings.sort, store.settings.hideDupes].join('|');
   dom.board.classList.toggle('is-fresh', boardKey !== lastBoardKey && !reducedMotion());
@@ -286,10 +297,14 @@ function renderBoard() {
       sortHeader('Time', 'duration', 'th-dur'),
       h('span', null, ''),
     ),
-    h('div.tracklist', { id: 'tracklist' }, ...list.map((track, index) => renderRow(track, index, list))),
+    h('div.tracklist', { id: 'tracklist' }),
   );
-  currentRow = null;
-  paintRowProgress();
+  onBoard = list;
+  windowed($('#scroller'), $('#tracklist'), { size: ROW, pad: 8, count: list.length, make: (i) => renderRow(list[i], i, list) });
+  clearTimeout(settled);
+  settled = setTimeout(() => dom.board.classList.remove('is-fresh'), 700);        // rows scrolled to later do not cascade in
+  markPlaying();
+  renderTime();
 }
 
 /** Column labels double as sort controls wherever sorting applies. */
@@ -444,12 +459,9 @@ export function refreshEraCells() {
 /** Repaint only the rows whose playing/favourite state changed. */
 export function refreshRows() {
   const playing = current();
-  currentRow = null;
   for (const row of $$('#tracklist .row')) {
     const id = row.dataset.id;
     const isCurrent = Boolean(playing && playing.id === id);
-    if (isCurrent && !row.classList.contains('is-current')) replay(row, 'is-arriving');
-    if (!isCurrent) row.style.removeProperty('--p');
     row.classList.toggle('is-current', isCurrent);
     const fav = row.querySelector('.r-fav');
     if (!fav) continue;
@@ -458,6 +470,7 @@ export function refreshRows() {
     fav.replaceChildren(icon(on ? 'heart' : 'heart-o'));
     fav.title = on ? 'Remove from favorites' : 'Add to favorites';
   }
+  markPlaying();
 }
 
 /* ------------------------------------------------------------ now playing --- */
@@ -480,7 +493,7 @@ export function renderNowPlaying() {
     dom.pbSub.textContent = '';
     dom.pbArt.style.removeProperty('--art');
     dom.pbDur.textContent = '0:00';
-    applyTheme(null);
+    retune(null);
     return;
   }
 
@@ -533,7 +546,7 @@ export function renderNowPlaying() {
     button.replaceChildren(icon(favorited ? 'heart' : 'heart-o'));
   }
 
-  applyTheme(track);
+  retune(track);
 }
 
 /* ------------------------------------------------------------------ queue --- */
@@ -552,7 +565,8 @@ export function renderQueue() {
     return;
   }
 
-  dom.queueList.replaceChildren(...list.map((track, position) => {
+  windowed(dom.queueList, dom.queueList, { size: 56, count: list.length, make: (position) => {
+    const track = list[position];
     const item = h('div.q-item', { draggable: true, dataset: { position }, title: track.title },
       h('div.q-art', null, track.art ? lazyImage(track.art, '') : null),
       h('div', null,
@@ -586,48 +600,19 @@ export function renderQueue() {
       if (Number.isInteger(from) && from !== position) moveUpNext(from, position);
     });
     return item;
-  }));
+  } });
 }
 
 /* ---------------------------------------------------------------- playbar --- */
 
-let currentRow = null;
-
-/** The playing row slowly fills with colour as the song goes on. */
-function paintRowProgress(pct) {
-  const track = current();
-  if (!track) return;
-  if (!currentRow || !currentRow.isConnected || currentRow.dataset.id !== track.id) {
-    currentRow = dom.board.querySelector(`.row[data-id="${track.id}"]`);
-  }
-  if (!currentRow) return;
-  if (pct === undefined) {
-    const audio = player.audio;
-    const duration = Number.isFinite(audio.duration) ? audio.duration : (track.duration || 0);
-    pct = duration ? (audio.currentTime / duration) * 100 : 0;
-  }
-  currentRow.style.setProperty('--p', pct.toFixed(2) + '%');
-}
-
 export function renderTime() {
   const audio = player.audio;
   const duration = Number.isFinite(audio.duration) ? audio.duration : (current()?.duration || 0);
-  const pct = duration ? (audio.currentTime / duration) * 100 : 0;
-  dom.pbFill.style.width = pct.toFixed(3) + '%';
-  paintRowProgress(pct);
+  const ratio = duration ? audio.currentTime / duration : 0;
+  if (!document.querySelector('.pb-seek.is-scrubbing')) paintSeek(ratio);
+  fillBar(ratio);
   dom.pbCur.textContent = fmtTime(audio.currentTime);
   dom.pbDur.textContent = fmtTime(duration);
-}
-
-export function renderBuffer() {
-  const audio = player.audio;
-  const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
-  if (!duration || !audio.buffered.length) { dom.pbBuffer.style.width = '0%'; return; }
-  let end = 0;
-  for (let i = 0; i < audio.buffered.length; i++) {
-    if (audio.buffered.start(i) <= audio.currentTime) end = Math.max(end, audio.buffered.end(i));
-  }
-  dom.pbBuffer.style.width = ((end / duration) * 100).toFixed(2) + '%';
 }
 
 /* ----------------------------------------------------------- context menu --- */

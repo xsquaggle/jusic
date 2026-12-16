@@ -12,7 +12,8 @@ const path = require('path');
 const { URL } = require('url');
 
 const { Library } = require('./lib/library');
-const { fetchLyrics, refreshLyrics, stopRefresh, lyricsStatus } = require('./lib/lrclib');
+const { fetchLyrics, refreshLyrics, stopRefresh, lyricsStatus, plainWords, found } = require('./lib/lrclib');
+const { timeSongs, stopTiming, timingStatus } = require('./lib/timing');
 
 const ROOT = __dirname;
 const DATA_DIR = path.join(ROOT, 'data');
@@ -150,10 +151,24 @@ function saveLoudnessNow() {
 }
 
 const LYRICS_DIR = path.join(DATA_DIR, 'lyrics');
-/** Where a track's lyrics can be: ours first, then a .lrc beside the music file (only ever read). */
+/**
+ * Where a track's lyrics can be, best first: a .lrc put beside the music file (only ever read), what this PC heard
+ * and timed word by word, what was found online. A duplicate of the same length shares its original's.
+ */
 function lyricsPlaces(track) {
-  const full = library.absPath(track);
-  return [path.join(LYRICS_DIR, track.id + '.lrc'), path.join(LYRICS_DIR, track.id + '.json'), full && full.replace(/\.[a-z0-9]+$/i, '.lrc')].filter(Boolean);
+  const full = library.absPath(track), twin = track.duplicateOf && library.get(track.duplicateOf);
+  const ids = [track.id, ...(twin && Math.abs((twin.duration || 0) - (track.duration || 0)) < 0.5 ? [twin.id] : [])];
+  return [full && full.replace(/\.[a-z0-9]+$/i, '.lrc'), ...ids.map((id) => path.join(LYRICS_DIR, id + '.json')), ...ids.map((id) => path.join(LYRICS_DIR, id + '.lrc'))].filter(Boolean);
+}
+
+/** "Refresh lyrics": first what can be found online, then (if it is switched on) listening to the songs themselves, most played first. */
+async function refreshAllLyrics() {
+  if (state.settings?.lyricsOnline !== false) await refreshLyrics(library.tracks, LYRICS_DIR, lyricsPlaces);
+  if (state.settings?.lyricsListen !== true) return;
+  const plays = state.playCounts || {};
+  const songs = library.tracks.filter((t) => !t.duplicateOf && library.absPath(t)).sort((a, b) => (plays[b.id] || 0) - (plays[a.id] || 0))
+    .map((t) => ({ id: t.id, title: t.title, audio: library.absPath(t), duration: t.duration, text: plainWords(path.join(LYRICS_DIR, t.id + '.lrc')) }));
+  await timeSongs(songs, LYRICS_DIR, found);
 }
 
 const ART_NAME = /^[a-f0-9]{6,32}\.(jpg|jpeg|png|gif|webp|bmp)$/i;
@@ -236,6 +251,7 @@ function openAppWindow(address) {
 
 let shuttingDown = false;
 function shutdown() {
+  stopTiming();                                    // the lyrics engine never outlives the app
   if (shuttingDown) return;
   shuttingDown = true;
   // Flush anything still sitting in a debounce before the process goes away.
@@ -434,9 +450,10 @@ async function handleApi(req, res, url) {
 
   if (route === 'loudness' && req.method === 'PUT') {
     try {
-      const { id, rms, peak, secs } = JSON.parse(await readBody(req, 4096));
-      if (!/^[a-f0-9]{6,32}$/.test(id) || ![rms, peak, secs].every(Number.isFinite)) throw new Error('expected { id, rms, peak, secs }');
-      loudness[id] = { rms, peak, secs };
+      const { id, rms, peak, secs, wave } = JSON.parse(await readBody(req, 4096));
+      const measured = [rms, peak, secs].every(Number.isFinite), shaped = /^[0-9a-z]{60,400}$/.test(wave || '');
+      if (!/^[a-f0-9]{6,32}$/.test(id) || !(measured || shaped)) throw new Error('expected { id, rms, peak, secs } or { id, wave }');
+      loudness[id] = { ...loudness[id], ...(measured ? { rms, peak, secs } : {}), ...(shaped ? { wave } : {}) };
       loudnessTimer ||= setTimeout(() => { loudnessTimer = null; saveLoudnessNow(); }, 1500);
       sendJson(res, 200, { ok: true });
     } catch (err) {
@@ -547,12 +564,10 @@ async function handleApi(req, res, url) {
     return;
   }
 
-  if (route === 'lyrics' && req.method === 'GET') { sendJson(res, 200, await lyricsStatus(LYRICS_DIR)); return; }
+  if (route === 'lyrics' && req.method === 'GET') { sendJson(res, 200, { ...(await lyricsStatus(LYRICS_DIR)), listening: timingStatus() }); return; }
   if (route === 'lyrics/refresh' && req.method === 'POST') {
-    if (url.searchParams.get('stop') === '1') stopRefresh();
-    else if (state.settings?.lyricsOnline === false) { sendJson(res, 409, { error: 'Finding lyrics online is switched off' }); return; }
-    else refreshLyrics(library.tracks, LYRICS_DIR, lyricsPlaces).catch((err) => console.error('lyrics refresh:', err.message));
-    sendJson(res, 200, await lyricsStatus(LYRICS_DIR));
+    if (url.searchParams.get('stop') === '1') { stopRefresh(); stopTiming(); } else refreshAllLyrics().catch((err) => console.error('lyrics refresh:', err.message));
+    sendJson(res, 200, { ...(await lyricsStatus(LYRICS_DIR)), listening: timingStatus() });
     return;
   }
   if (route.startsWith('lyrics/') && req.method === 'GET') {

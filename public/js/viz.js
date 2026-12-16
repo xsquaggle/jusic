@@ -1,140 +1,67 @@
 /**
- * The spectrum strip under the now-playing cover.
- * Bass sits in the middle and mirrors outward to the highs, with a faint
- * reflection below the baseline so it reads as sitting on a surface.
+ * The sound, under the cover: one smooth skin of ink, bass in the middle and the highs running out
+ * to both sides, with its reflection below. Thirty small drawings a second, and none at all while
+ * the music is paused or the panel is hidden.
  */
-
+import { $ } from './util.js';
+import { run, running } from './loop.js';
 import { getAnalyser, player } from './player.js';
 import { store } from './store.js';
-import { setBeat } from './fx.js';
+import { stepBars } from './look.js';
 
-const BANDS = 30;        // distinct frequency bands, mirrored to both sides
-const DECAY = 0.82;      // how quickly a band falls back once the energy drops
-const BASS_BANDS = 4;    // the lowest bands drive the pulse the rest of the UI feels
+const BANDS = 22;
+const levels = new Float32Array(BANDS);
+let bins = null, size = { w: 0, h: 0 }, canvas = null, beat = 0;
 
-export function startVisualizer(canvas) {
-  const ctx = canvas.getContext('2d');
-  const levels = new Float32Array(BANDS);
-  let frequencies = null;
-  let bassAverage = 0;   // slow-moving loudness, so quiet and loud songs both pulse
-  let pulse = 0;
-  let width = 0;
-  let height = 0;
+export function startVisualizer(el) {
+  canvas = el;
+  new ResizeObserver(([entry]) => { size = { w: entry.contentRect.width, h: entry.contentRect.height }; }).observe(canvas);
+}
 
-  function resize() {
-    const rect = canvas.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    width = rect.width;
-    height = rect.height;
-    canvas.width = Math.round(width * dpr);
-    canvas.height = Math.round(height * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+/** Call when the music starts: it runs until the sound has died away after a pause. */
+export function feel() { if (!running('viz')) run('viz', 30, step); }
+
+function step() {
+  const analyser = getAnalyser(), live = analyser && !player.audio.paused;
+  if (live) {
+    if (bins?.length !== analyser.frequencyBinCount) bins = new Uint8Array(analyser.frequencyBinCount);
+    analyser.getByteFrequencyData(bins);
   }
-
-  const observer = new ResizeObserver(resize);
-  observer.observe(canvas);
-  resize();
-
-  const accent = (name) =>
-    getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '139 92 246';
-
-  function sample() {
-    const analyser = getAnalyser();
-    if (!analyser) return false;
-    if (!frequencies || frequencies.length !== analyser.frequencyBinCount) {
-      frequencies = new Uint8Array(analyser.frequencyBinCount);
+  const usable = bins ? bins.length * 0.66 : 0;
+  let energy = 0;
+  for (let i = 0; i < BANDS; i++) {
+    let v = 0;
+    if (live) {                                                // bands widen toward the highs, or the bass would own them all
+      const from = Math.floor(usable * (i / BANDS) ** 1.9), to = Math.max(from + 1, Math.floor(usable * ((i + 1) / BANDS) ** 1.9));
+      for (let k = from; k < to; k++) v = Math.max(v, bins[k]);
+      v = Math.min(1, (v / 255) ** 1.4 * (0.8 + 0.75 * (i / BANDS)));
     }
-    analyser.getByteFrequencyData(frequencies);
-
-    // Spread bins logarithmically, otherwise the bass owns almost every band.
-    const usable = Math.floor(frequencies.length * 0.7);
-    for (let i = 0; i < BANDS; i++) {
-      const from = Math.floor(usable * ((i / BANDS) ** 1.8));
-      const to = Math.max(from + 1, Math.floor(usable * (((i + 1) / BANDS) ** 1.8)));
-      let peak = 0;
-      for (let j = from; j < to; j++) peak = Math.max(peak, frequencies[j]);
-      // Lift the top end so highs stay visible next to the bass.
-      const value = (peak / 255) * (0.7 + 0.75 * (i / BANDS));
-      levels[i] = value > levels[i] ? value : levels[i] * DECAY + value * (1 - DECAY);
-    }
-    return true;
+    levels[i] += (v - levels[i]) * (v > levels[i] ? 0.62 : 0.2);
+    energy += levels[i];
   }
+  if (++beat % 4 === 0) stepBars([levels[1], levels[6], levels[13]]);
+  const { w, h } = size;
+  if (w && store.settings.viz !== false) draw(w, h, energy);
+  return live || energy > 0.05;
+}
 
-  /** Kicks stand out against the recent average rather than an absolute level. */
-  function updatePulse() {
-    let bass = 0;
-    for (let i = 0; i < BASS_BANDS; i++) bass += levels[i];
-    bass /= BASS_BANDS;
-    bassAverage += (bass - bassAverage) * 0.04;
-    const hit = Math.max(0, bass - bassAverage * 0.92) * 3.2 + bass * 0.18;
-    pulse = hit > pulse ? pulse + (hit - pulse) * 0.6 : pulse * 0.9;
-    setBeat(pulse < 0.01 ? 0 : pulse);
-  }
-
-  function draw() {
-    const live = sample();
-    if (!live || player.audio.paused) {
-      for (let i = 0; i < BANDS; i++) levels[i] *= 0.88;
-    }
-    updatePulse();
-
-    if (!width || !height) { resize(); return; }
-    ctx.clearRect(0, 0, width, height);
-
-    let energy = 0;
-    for (let i = 0; i < BANDS; i++) energy += levels[i];
-    if (energy < 0.015) return;
-
-    const total = BANDS * 2;
-    const slot = width / total;
-    const barW = Math.max(2, slot * 0.62);
-    const radius = barW / 2;
-    const baseline = height * 0.74;
-    const maxUp = baseline - 2;
-    const maxDown = height - baseline - 2;
-
-    const primary = accent('--accent-rgb');
-    const secondary = accent('--accent-2-rgb');
-
-    const gradient = ctx.createLinearGradient(0, baseline - maxUp, 0, baseline);
-    gradient.addColorStop(0, `rgb(${secondary})`);
-    gradient.addColorStop(1, `rgb(${primary})`);
-
-    for (let i = 0; i < total; i++) {
-      // Low frequencies in the middle, mirroring outwards to the highs.
-      const band = i < BANDS ? BANDS - 1 - i : i - BANDS;
-      const level = Math.min(1, levels[band]);
-      const up = Math.max(barW * 0.5, level * maxUp);
-      const x = i * slot + (slot - barW) / 2;
-
-      ctx.fillStyle = gradient;
-      ctx.globalAlpha = 0.35 + level * 0.65;
-      ctx.beginPath();
-      ctx.roundRect(x, baseline - up, barW, up, radius);
-      ctx.fill();
-
-      // Reflection: shorter, dimmer, fading as it falls away.
-      const down = Math.min(maxDown, up * 0.34);
-      ctx.globalAlpha = (0.1 + level * 0.2);
-      ctx.beginPath();
-      ctx.roundRect(x, baseline + 2, barW, down, radius);
-      ctx.fill();
-    }
-
-    ctx.globalAlpha = 1;
-  }
-
-  let raf = 0;
-  function loop() {
-    raf = requestAnimationFrame(loop);
-    if (store.settings.viz !== false) draw();
-    else {
-      if (width) ctx.clearRect(0, 0, width, height);
-      setBeat(0);
-    }
-  }
-  loop();
-
-  return () => { cancelAnimationFrame(raf); observer.disconnect(); };
+function draw(w, h, energy) {
+  const px = Math.min(2, window.devicePixelRatio || 1), ctx = canvas.getContext('2d');
+  if (canvas.width !== Math.round(w * px) || canvas.height !== Math.round(h * px)) { canvas.width = Math.round(w * px); canvas.height = Math.round(h * px); }
+  ctx.setTransform(px, 0, 0, px, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  if (energy < 0.05) return;
+  const css = getComputedStyle(document.documentElement), a = css.getPropertyValue('--ink-a').trim(), b = css.getPropertyValue('--ink-b').trim();
+  const base = h * 0.72, gap = w / (BANDS * 2 - 2);
+  const skin = (reach) => {
+    const y = (i) => base - reach * levels[Math.abs(i - BANDS + 1)] * Math.sin(Math.PI * Math.min(1, (Math.min(i, BANDS * 2 - 2 - i) + 0.6) / 6) / 2);       // it thins to nothing at both ends
+    ctx.beginPath(); ctx.moveTo(0, base);
+    for (let i = 0; i < BANDS * 2 - 2; i++) ctx.quadraticCurveTo(i * gap, y(i), (i + 0.5) * gap, (y(i) + y(i + 1)) / 2);
+    ctx.lineTo(w, base);
+  };
+  const fill = ctx.createLinearGradient(0, 0, 0, base);
+  fill.addColorStop(0, `rgb(${b} / .95)`); fill.addColorStop(1, `rgb(${a} / .16)`);
+  skin(base * 0.96); ctx.fillStyle = fill; ctx.fill();
+  ctx.strokeStyle = `rgb(${b})`; ctx.lineWidth = 1.6; ctx.lineJoin = 'round'; ctx.stroke();
+  skin(-h * 0.24); ctx.fillStyle = `rgb(${a} / .22)`; ctx.fill();
 }

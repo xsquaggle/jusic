@@ -11,7 +11,7 @@
  */
 import { run, running, reducedMotion } from './loop.js';
 import { glass, unglass, setPalette, MODE } from './glass.js';
-import { paletteFromImage } from './palette.js';
+import { inkOf, paletteFromImage } from './palette.js';
 
 /* ----------------------------------------------------------------- words --- */
 
@@ -31,7 +31,10 @@ export function parseLyrics(source) {
   let lines = [];
   const stops = [];
   if (source.trim().startsWith('{')) {
-    lines = JSON.parse(source).lines.map((l) => ({ t: l.t, e: l.e, text: l.text, words: (l.words || []).map(([t, e, text]) => ({ t, e, text })) }));
+    const record = JSON.parse(source), shift = (record.offsetMs || 0) / 1000;       // word times come as [start, end, word] or { t, e, w }
+    lines = record.lines.map((l) => ({ t: l.t + shift, e: l.e === undefined ? undefined : l.e + shift, text: l.text, words: (l.words || []).map((w) => (Array.isArray(w) ? { t: w[0], e: w[1], text: w[2] } : { t: w.t, e: w.e, text: w.w }))
+      .map((w) => ({ ...w, t: w.t + shift, e: w.e + shift })) }));
+    lines.source = record.textSource === 'transcribed' ? 'heard' : 'timed';
   } else {
     let shift = 0;
     for (const raw of source.split(/\r?\n/)) {
@@ -55,6 +58,7 @@ export function parseLyrics(source) {
     }
     lines.sort((a, b) => a.t - b.t);
   }
+  lines.source ??= lines.length && lines.every((l) => !l.words.length) ? 'guessed' : 'timed';
   // The song's pace, in seconds a syllable: a low-middle value across its lines, so one line's guess matches the rest.
   const rates = lines.slice(0, -1).map((l, i) => (lines[i + 1].t - l.t) / beats(l)).filter((x) => x > 0.05).sort((a, b) => a - b);
   const pace = Math.min(1.2, Math.max(0.1, rates[Math.floor(rates.length * 0.4)] ?? 0.34));
@@ -94,7 +98,8 @@ let dressed = null;            // settles once the view's stylesheet and typefac
  *   lyrics(track) -> Promise of LRC or JSON text (or null); optionally toggle(), prev(), next()
  *   (the three bowls appear if they are given) and level() -> 0..1, how hard the bass is hitting;
  *   fullscreen (default true: also ask the window to go full screen), palette (default true:
- *   retune the glass to the cover)
+ *   retune the glass to the cover); stage (the main window's ink, look.js: the view then lies on it
+ *   instead of painting its own backdrop)
  */
 export function openLyrics(source) {
   if (view) return;
@@ -110,7 +115,7 @@ export function openLyrics(source) {
     <div class="ly-brand" aria-hidden="true"><svg viewBox="0 0 40 48"><path d="M28 6v24.5a10.5 10.5 0 0 1-17.6 7.700"/><circle cx="10.800" cy="37" r="5.500"/></svg><span>Jusic</span></div>
     <aside class="ly-side">
       <div class="ly-cover"><img alt=""><svg class="ly-note" viewBox="0 0 40 48"><path d="M28 6v24.5a10.5 10.5 0 0 1-17.6 7.700"/><circle cx="10.800" cy="37" r="5.500"/></svg></div>
-      <div class="ly-title"></div><div class="ly-artist"></div>
+      <div class="ly-title"></div><div class="ly-artist"></div><div class="ly-from"></div>
       <div class="ly-seek" role="slider" tabindex="0" aria-label="Position in the song" aria-valuemin="0" aria-valuemax="100"><i></i></div><div class="ly-times"><span>0:00</span><span>0:00</span></div>
       <div class="ly-bowls">
         <button class="ly-bowl" data-do="prev" title="Previous"><svg viewBox="0 0 24 24"><path d="M6 5h2.400v14H6zM19 5.600v12.800a.8.8 0 0 1-1.200.7L8.400 12l9.400-7.100a.8.8 0 0 1 1.200.7Z"/></svg></button>
@@ -134,7 +139,8 @@ export function openLyrics(source) {
   for (const n of view.behind) n.inert = true;
   el.focus({ preventScroll: true });
   el.dataset.finish = source.finish === 'clear' ? 'clear' : 'frost';
-  glass(q('.ly-room'), { mode: MODE.room, bleed: 0 });
+  el.classList.toggle('on-ink', Boolean(source.stage));
+  if (source.stage) lend(); else glass(q('.ly-room'), { mode: MODE.room, bleed: 0 });
   glass(q('.ly-pane'), { radius: 46, rim: 11, body: 0.3, bleed: 36, pour: true });    // the slab the words sit in (frosted finish)
   glass(q('.ly-cover'), { rim: 22, body: 0.6, bleed: 40, shape: (w, h) => [[w / 2, h / 2, w / 2, h / 2, w * 0.1], [w / 2, h / 2, w * 0.445, h * 0.445, w * 0.07, 1]] });
 
@@ -160,7 +166,7 @@ export function openLyrics(source) {
     else if (event.key.toLowerCase() === 'g' && !event.ctrlKey && !event.altKey) {       // G: the other finish of glass
       event.stopPropagation();
       el.dataset.finish = el.dataset.finish === 'clear' ? 'frost' : 'clear';
-      source.setFinish?.(el.dataset.finish); kick();
+      source.setFinish?.(el.dataset.finish); lend(); kick();
     } else if ((event.key === 'PageDown' || event.key === 'PageUp') && v.lines.length) {      // to the next or the previous line
       event.preventDefault(); event.stopPropagation();
       source.seek(v.lines[Math.max(0, Math.min(v.lines.length - 1, Math.max(0, v.active) + (event.key === 'PageDown' ? 1 : -1)))].t); kick();
@@ -178,9 +184,16 @@ export function openLyrics(source) {
   kick();
 }
 
+/** On the main window's ink: where this view's slab lies on it, if it has one. */
+function lend() {
+  const pane = view.q('.ly-pane');
+  view.source.stage?.take(() => (view?.el.dataset.finish === 'frost' ? [{ el: pane, radius: 46, dim: 0.3 }] : []));
+}
+
 export function closeLyrics() {
   if (!view) return;
   const v = view;
+  v.source.stage?.give();
   view = null;
   window.removeEventListener('keydown', v.onKey, true);
   document.removeEventListener('fullscreenchange', v.onFull);
@@ -194,6 +207,7 @@ export function closeLyrics() {
   run('lyrics-out:' + from, 30, (now) => {                     // fade away, then leave (its own name: a second close must not orphan the first)
     const t = Math.min(1, (now - from) / 260);
     v.el.style.opacity = 1 - t;
+    v.source.stage?.clear(view ? 1 : 1 - t);
     if (t === 1) { unglass(v.el); v.el.remove(); return false; }
   });
 }
@@ -207,12 +221,7 @@ export function kick() { if (view && !running('lyrics')) run('lyrics', 60, frame
  * ink the words fill with is each colour at full strength, lifted toward white so it reads on the dark.
  */
 function tint(v, p, from = null) {
-  const ink = (c, g) => {                                       // g above 1 deepens the colour, below 1 lightens it; never too dark to read
-    const peak = Math.max(...c, 1), full = c.map((x) => 255 * (x / peak) ** g);
-    const lift = Math.max(0, 110 - (0.3 * full[0] + 0.59 * full[1] + 0.11 * full[2]));
-    return full.map((x) => Math.round(Math.min(255, x + lift))).join(' ');
-  };
-  for (const [name, value] of [['--ly-a', p.a.join(' ')], ['--ly-b', p.b.join(' ')], ['--ink-a', ink(p.a, 1.6)], ['--ink-b', ink(p.b, 0.75)]]) v.el.style.setProperty(name, value);
+  for (const [name, value] of [['--ly-a', p.a.join(' ')], ['--ly-b', p.b.join(' ')], ['--ink-a', inkOf(p.a, 1.6).join(' ')], ['--ink-b', inkOf(p.b, 0.75).join(' ')]]) v.el.style.setProperty(name, value);
   if (v.source.palette !== false) setPalette(p, from);
 }
 
@@ -226,7 +235,7 @@ async function load(track) {
   v.q('.ly-lines').replaceChildren();
   v.q('.ly-title').textContent = track ? track.title : '';
   v.q('.ly-artist').textContent = track ? track.artist : '';
-  v.q('.ly-empty').textContent = '';
+  v.q('.ly-empty').textContent = v.q('.ly-from').textContent = '';
   const bare = !track || !track.cover;
   v.q('.ly-cover').classList.toggle('is-bare', bare);
   if (bare) {                                                  // no cover: the mark in the frame, an empty room, silver glass
@@ -276,6 +285,7 @@ async function load(track) {
   if (!lines.length) { say('This song\'s lyrics have no timing, so they cannot follow the music.'); return; }
   v.q('.ly-empty').textContent = '';
   v.lines = lines;
+  v.q('.ly-from').textContent = { heard: 'Words heard by this PC. Some may be wrong.', guessed: 'Word timing is a guess.' }[lines.source] || '';
   v.q('.ly-lines').innerHTML = v.lines.map((line, i) =>
     `<p class="ly-line" data-i="${i}">${line.words.map((w) => `<span class="w" data-w="${esc(w.text)}">${esc(w.text)}</span>`).join(' ')}</p>`).join('');
   v.lines.forEach((line, i) => {
@@ -367,6 +377,7 @@ function frame(now) {
     v.shown = fade;
     const ease = 1 - (1 - fade) ** 3;
     v.el.style.opacity = Math.min(1, fade * 1.6);
+    v.source.stage?.clear(Math.min(1, fade * 1.6));
     E.side.style.transform = fade < 1 && !still ? `translate3d(0, ${((1 - ease) * 26).toFixed(1)}px, 0) scale(${(0.965 + 0.035 * ease).toFixed(4)})` : '';
   }
   const isPlaying = v.source.playing();
@@ -376,7 +387,7 @@ function frame(now) {
     if (E.glyph) E.glyph.setAttribute('d', isPlaying ? 'M7 4.500h3.600v15H7zM13.400 4.500H17v15h-3.600z' : 'M8 5.100v13.800a1 1 0 0 0 1.500.9l11.200-6.900a1 1 0 0 0 0-1.800L9.500 4.300A1 1 0 0 0 8 5.100Z');
   }
   // The field of colour behind everything turns very slowly: eight small steps a second, each too small to see.
-  if (isPlaying && !still && now - v.drift > 250) {
+  if (isPlaying && !still && !v.source.stage && now - v.drift > 250) {
     v.drift = now;
     E.wash.style.transform = `rotate(${(Math.sin(now / 47000) * 9).toFixed(3)}deg) scale(${(1.08 + Math.sin(now / 31000) * 0.05).toFixed(4)})`;
   }

@@ -442,7 +442,7 @@ window.addEventListener('beforeunload', () => {
  * Measurements live in data/loudness.json, which can be deleted: they are simply taken again.
  */
 const TARGET = -18;            // dB RMS every track is brought to
-const loud = new Map();        // track id -> { rms, peak (dB), secs measured }
+export const loud = new Map();        // track id -> { rms, peak (dB), secs measured, wave: the song's shape (wave.js) }
 const samples = new Float32Array(2048);
 let tally = { id: '', sum: 0, n: 0, peak: 0 };
 
@@ -453,7 +453,7 @@ export async function initLoudness() {
 /** The gain for a track: toward the target, never more than +6 dB, never pushing its peaks past full scale. */
 function levelFor(track) {
   const m = store.settings.normalize && track && loud.get(track.id);
-  if (!m || m.secs < 20) return 1;
+  if (!(m?.secs >= 20)) return 1;
   return 10 ** (clamp(Math.min(TARGET - m.rms, -1 - m.peak), -12, 6) / 20);
 }
 
@@ -479,7 +479,7 @@ function measure() {
   const secs = tally.n / 4;
   if ((loud.get(track.id)?.secs || 0) >= secs) return;
   const m = { rms: +(10 * Math.log10(tally.sum / tally.n)).toFixed(2), peak: +(20 * Math.log10(tally.peak)).toFixed(2), secs };
-  loud.set(track.id, m);
+  loud.set(track.id, { ...loud.get(track.id), ...m });
   api('/api/loudness', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: track.id, ...m }) }).catch(() => {});
 }
 

@@ -55,6 +55,8 @@ function playbackSection() {
       (on) => { setSetting('reduceMotion', on); document.documentElement.classList.toggle('reduce-motion', on); }),
     switchRow('Find lyrics online', 'When a song has no lyrics file, its title and artist are sent to lrclib.net once and the timed lyrics are kept on this PC. It is the only thing Jusic ever asks the internet for.', s.lyricsOnline !== false,
       (on) => setSetting('lyricsOnline', on)),
+    switchRow('Listen to the songs for lyrics', 'On "Refresh lyrics", your graphics card listens to each song, checks the words, times every one, and writes them down when there are none. About a minute and a quarter a song; it pauses while you play a game. Nothing leaves this PC.', s.lyricsListen === true,
+      (on) => setSetting('lyricsListen', on)),
   );
 }
 

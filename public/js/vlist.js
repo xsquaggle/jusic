@@ -1,53 +1,39 @@
 /**
- * A virtualised list: however many items there are, only the rows on screen (and a few either
- * side) exist as elements, and they are reused as the list scrolls. Rows have one fixed height,
- * so nothing is ever measured.
+ * Long lists, drawn only where you are looking: however many items there are, just the rows on
+ * screen and a few either side exist. Rows have one height, so nothing is measured.
  */
+const lists = new WeakMap();       // scroller -> what it is showing now
+
+function draw(scroller) {
+  const l = lists.get(scroller);
+  if (!l?.holder.isConnected) return;
+  const top = scroller.scrollTop - (l.holder === scroller ? 0 : l.holder.offsetTop) - l.pad;
+  const first = Math.max(0, Math.floor(top / l.size) - 4), last = Math.min(l.count - 1, Math.ceil((top + scroller.clientHeight) / l.size) + 4);
+  for (const [i, row] of l.rows) if (i < first || i > last) { row.remove(); l.rows.delete(i); }
+  for (let i = last; i >= first; i--) {                        // upward, so each row goes in before the one below it and the order stays right for the keyboard
+    if (l.rows.has(i)) continue;
+    const row = l.make(i);
+    row.style.top = l.pad + i * l.size + 'px';
+    l.inner.insertBefore(row, l.rows.get(i + 1) || null);
+    l.rows.set(i, row);
+  }
+}
 
 /**
- * @param {HTMLElement} scroller  the element that scrolls
- * @param {object} options
- * @param {number} options.rowHeight  CSS pixels, the same for every row
- * @param {function(): HTMLElement} options.create  makes one empty row
- * @param {function(HTMLElement, number): void} options.fill  shows item i in a row
- * @returns {{ setCount(n: number): void, refresh(): void, scrollTo(i: number): void, top(i: number): number }}
+ * Shows `count` rows of `size` CSS pixels in a holder inside (or the same as) a scrolling element.
+ * @param {function(number): HTMLElement} make  builds row i; it is placed absolutely
+ * @param {number} pad  empty space above the first row
  */
-export function virtualList(scroller, { rowHeight, create, fill, overscan = 4 }) {
-  const content = document.createElement('div');
-  content.className = 'vlist';
-  scroller.append(content);
-  const rows = new Map();          // index -> row element in use
-  const spare = [];
-  let count = 0;
-  let from = 0, to = -1;
-
-  function update(force = false) {
-    const first = Math.max(0, Math.floor(scroller.scrollTop / rowHeight) - overscan);
-    const last = Math.min(count - 1, Math.ceil((scroller.scrollTop + scroller.clientHeight) / rowHeight) + overscan);
-    if (!force && first === from && last === to) return;
-    from = first; to = last;
-    for (const [i, row] of rows) {
-      if (i < first || i > last || force) { rows.delete(i); spare.push(row); }
-    }
-    for (let i = first; i <= last; i++) {
-      if (rows.has(i)) continue;
-      const row = spare.pop() || content.appendChild(create());
-      row.style.transform = `translateY(${i * rowHeight}px)`;
-      row.hidden = false;
-      fill(row, i);
-      rows.set(i, row);
-    }
-    for (const row of spare) row.hidden = true;
+export function windowed(scroller, holder, { size, count, make, pad = 0 }) {
+  if (!lists.has(scroller)) {
+    scroller.addEventListener('scroll', () => draw(scroller), { passive: true });
+    new ResizeObserver(() => draw(scroller)).observe(scroller);
   }
-
-  scroller.addEventListener('scroll', () => update(), { passive: true });
-  new ResizeObserver(() => update()).observe(scroller);
-
-  return {
-    setCount(n) { count = n; content.style.height = n * rowHeight + 'px'; update(true); },
-    refresh: () => update(true),
-    scrollTo(i) { scroller.scrollTop = Math.max(0, i * rowHeight - (scroller.clientHeight - rowHeight) / 2); },
-    top: (i) => i * rowHeight,
-    content,
-  };
+  const inner = document.createElement('div');
+  inner.className = 'vlist';
+  inner.style.height = pad + count * size + 'px';
+  holder.replaceChildren(inner);
+  lists.set(scroller, { holder, inner, size, count, make, pad, rows: new Map() });
+  draw(scroller);
+  return inner;
 }

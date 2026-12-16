@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <title>jusic</title>
-<meta name="theme-color" content="#07070c">
+<meta name="theme-color" content="#08060a">
 <meta name="application-name" content="jusic">
 <link rel="icon" href="favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="manifest" href="site.webmanifest">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="surfaces.css">
 </head>
 <body>
 
@@ -56,20 +57,15 @@
   <symbol id="i-power" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 3.5v8"/><path d="M7.4 6.6a7.5 7.5 0 1 0 9.2 0"/></symbol>
 </svg>
 
-<div id="ambient" aria-hidden="true" data-beat>
-  <div class="ambient-art"></div>
-  <div class="ambient-art ambient-art--next"></div>
-  <div class="ambient-wash"></div>
-  <div class="ambient-pulse"></div>
-  <div class="ambient-grain"></div>
-</div>
+<canvas class="ink" id="ink" aria-hidden="true"></canvas>
+<div class="torch" id="torch" aria-hidden="true"></div>
 
 <div class="app" id="app">
 
   <aside class="sidebar" id="sidebar">
     <div class="brand">
-      <span class="brand-mark" data-beat><span class="brand-bar"></span><span class="brand-bar"></span><span class="brand-bar"></span><span class="brand-bar"></span></span>
-      <span class="brand-name">jusic</span>
+      <svg viewBox="0 0 40 48" aria-hidden="true"><path d="M28 6v24.5a10.5 10.5 0 0 1-17.6 7.700"/><circle cx="10.800" cy="37" r="5.500"/></svg>
+      <span class="brand-name">Jusic</span>
     </div>
 
     <nav class="nav" id="nav-primary">
@@ -156,14 +152,15 @@
     </div>
 
     <div class="rail-pane is-active" id="pane-now">
-      <div class="np-art-wrap" data-beat>
+      <div class="np-art-wrap" id="np-cover" title="Lyrics, full screen (L)">
         <div class="np-art" id="np-art"><div class="np-art-empty"><svg class="ic"><use href="#i-disc"/></svg></div></div>
-        <canvas class="np-viz" id="viz"></canvas>
       </div>
+      <canvas class="np-viz" id="viz" aria-hidden="true"></canvas>
       <div class="np-info">
         <h2 class="np-title" id="np-title">Nothing playing</h2>
         <p class="np-sub" id="np-sub">Pick something from your library</p>
         <div class="np-chips" id="np-chips"></div>
+        <button class="np-line" id="np-line" title="Lyrics, full screen (L)" hidden></button>
       </div>
       <div class="np-actions">
         <button class="icon-btn" id="np-fav" title="Favorite (F)"><svg class="ic"><use href="#i-heart-o"/></svg></button>
@@ -184,17 +181,10 @@
   </aside>
 </div>
 
-<footer class="playbar" id="playbar" data-beat>
-  <div class="pb-seek" id="pb-seek">
-    <div class="pb-seek-buffer" id="pb-buffer"></div>
-    <div class="pb-seek-fill" id="pb-fill"><i class="pb-seek-knob"></i></div>
-    <div class="pb-seek-ghost" id="pb-ghost"></div>
-    <div class="pb-seek-tip" id="pb-tip">0:00</div>
-  </div>
-
-  <div class="pb-row">
+<footer class="playbar" id="playbar">
     <div class="pb-track">
       <div class="pb-art" id="pb-art"></div>
+      <button class="pb-open" id="pb-open" title="Lyrics, full screen (L)"></button>
       <div class="pb-text">
         <div class="pb-title" id="pb-title">—</div>
         <div class="pb-sub" id="pb-sub"></div>
@@ -205,12 +195,16 @@
     <div class="pb-controls">
       <div class="pb-buttons">
         <button class="icon-btn toggle" id="btn-shuffle" title="Shuffle (S)"><svg class="ic"><use href="#i-shuffle"/></svg></button>
-        <button class="icon-btn" id="btn-prev" title="Previous (Shift+←)"><svg class="ic"><use href="#i-prev"/></svg></button>
-        <button class="play-btn" id="btn-play" title="Play / pause (Space)"><svg class="ic ic-play"><use href="#i-play"/></svg><svg class="ic ic-pause"><use href="#i-pause"/></svg></button>
-        <button class="icon-btn" id="btn-next" title="Next (Shift+→)"><svg class="ic"><use href="#i-next"/></svg></button>
+        <button class="icon-btn bowl" id="btn-prev" title="Previous (Shift+←)"><svg class="ic"><use href="#i-prev"/></svg></button>
+        <button class="play-btn bowl" id="btn-play" title="Play / pause (Space)"><svg class="ic ic-play"><use href="#i-play"/></svg><svg class="ic ic-pause"><use href="#i-pause"/></svg></button>
+        <button class="icon-btn bowl" id="btn-next" title="Next (Shift+→)"><svg class="ic"><use href="#i-next"/></svg></button>
         <button class="icon-btn toggle" id="btn-repeat" title="Repeat (R)"><svg class="ic"><use href="#i-repeat"/></svg></button>
       </div>
-      <div class="pb-times"><span id="pb-cur">0:00</span><span class="pb-dash">/</span><span id="pb-dur">0:00</span></div>
+      <div class="pb-line">
+        <span id="pb-cur">0:00</span>
+        <div class="pb-seek" id="pb-seek"><canvas id="pb-wave" aria-hidden="true"></canvas><div class="pb-seek-tip" id="pb-tip">0:00</div></div>
+        <span id="pb-dur">0:00</span>
+      </div>
     </div>
 
     <div class="pb-extras">
@@ -222,7 +216,6 @@
         <div class="vol-track" id="vol-track"><div class="vol-fill" id="vol-fill"><i></i></div><span class="vol-tip" id="vol-tip">85%</span></div>
       </div>
     </div>
-  </div>
 </footer>
 
 <div class="menu" id="context-menu" hidden></div>
@@ -236,7 +229,7 @@
 
 <div class="boot" id="boot">
   <div class="boot-inner">
-    <span class="brand-mark brand-mark--lg"><span class="brand-bar"></span><span class="brand-bar"></span><span class="brand-bar"></span><span class="brand-bar"></span></span>
+    <svg class="boot-mark" viewBox="0 0 40 48" aria-hidden="true"><path d="M28 6v24.5a10.5 10.5 0 0 1-17.6 7.700"/><circle cx="10.800" cy="37" r="5.500"/></svg>
     <p id="boot-msg">Reading your library…</p>
   </div>
 </div>

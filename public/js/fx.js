@@ -1,14 +1,8 @@
-/**
- * Feel: the small physical responses that make the interface satisfying to
- * touch. Ripples, tilt, heart bursts, sliding indicators, the beat pulse and
- * the colour glide between covers. None of it is load-bearing, and all of it
- * steps aside when the system asks for reduced motion.
- */
+/** Small touches: the poured highlight that moves between options, hearts, and one-shot animations. */
+import { $, $$ } from './util.js';
+import { run, reducedMotion } from './loop.js';
 
-import { $, $$, clamp } from './util.js';
-
-const reduceQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-export const reducedMotion = () => reduceQuery.matches;
+export { reducedMotion };
 
 /** A short buzz on devices that have a motor; a no-op everywhere else. */
 export function haptic(pattern = 8) {
@@ -16,11 +10,7 @@ export function haptic(pattern = 8) {
   try { navigator.vibrate?.(pattern); } catch { /* not allowed here */ }
 }
 
-/**
- * Restart a one-shot CSS animation class. The class is left in place afterwards:
- * the animations often run on children, whose end events would otherwise cut
- * their siblings short.
- */
+/** Restart a one-shot CSS animation class. */
 export function replay(node, cls) {
   if (!node) return;
   node.classList.remove(cls);
@@ -28,242 +18,84 @@ export function replay(node, cls) {
   node.classList.add(cls);
 }
 
-/* ---------------------------------------------------------------- ripple --- */
-
-const RIPPLE_TARGETS = '.pill, .play-btn, .row, .nav-item, .card, .seg button, .device, .chip, .pl-pick button, .era-pick button, .menu button, .rail-tab';
-
-function wireRipples() {
-  document.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0 || reducedMotion()) return;
-    const host = event.target.closest(RIPPLE_TARGETS);
-    // A click on a button nested inside a row belongs to the button.
-    if (!host || host.disabled) return;
-    const inner = event.target.closest('button, a');
-    if (inner && inner !== host && host.contains(inner)) return;
-
-    const rect = host.getBoundingClientRect();
-    const size = Math.hypot(rect.width, rect.height) * 2;
-    // The wave lives in its own clipping box, so hosts keep their overflow
-    // (active-item bars and badges sit outside some of them).
-    const box = document.createElement('span');
-    box.className = 'ripple-box';
-    const wave = document.createElement('span');
-    wave.className = 'ripple';
-    wave.style.width = wave.style.height = size + 'px';
-    wave.style.left = event.clientX - rect.left - size / 2 + 'px';
-    wave.style.top = event.clientY - rect.top - size / 2 + 'px';
-    box.append(wave);
-    host.classList.add('has-ripple');
-    host.append(box);
-    wave.addEventListener('animationend', () => box.remove(), { once: true });
-  });
-}
-
-/* ------------------------------------------------------------------ tilt --- */
-
-/**
- * Cover art leans toward the pointer and catches a highlight, like a sleeve
- * held up to the light.
- */
-export function tilt(node, { max = 7, lift = 1.02 } = {}) {
-  let frame = 0;
-  let target = null;
-
-  const apply = () => {
-    frame = 0;
-    if (!target) {
-      node.style.removeProperty('--tilt-x');
-      node.style.removeProperty('--tilt-y');
-      node.style.removeProperty('--tilt-s');
-      node.style.removeProperty('--glare-x');
-      node.style.removeProperty('--glare-y');
-      node.classList.remove('is-tilting');
-      return;
-    }
-    const { x, y } = target;
-    node.classList.add('is-tilting');
-    node.style.setProperty('--tilt-x', ((0.5 - y) * max).toFixed(2) + 'deg');
-    node.style.setProperty('--tilt-y', ((x - 0.5) * max).toFixed(2) + 'deg');
-    node.style.setProperty('--tilt-s', lift);
-    node.style.setProperty('--glare-x', (x * 100).toFixed(1) + '%');
-    node.style.setProperty('--glare-y', (y * 100).toFixed(1) + '%');
-  };
-
-  node.classList.add('tilt');
-  node.addEventListener('pointermove', (event) => {
-    if (reducedMotion() || event.pointerType === 'touch') return;
-    const rect = node.getBoundingClientRect();
-    target = {
-      x: clamp((event.clientX - rect.left) / rect.width, 0, 1),
-      y: clamp((event.clientY - rect.top) / rect.height, 0, 1),
-    };
-    frame ||= requestAnimationFrame(apply);
-  });
-  node.addEventListener('pointerleave', () => {
-    target = null;
-    frame ||= requestAnimationFrame(apply);
-  });
-}
-
-/* ----------------------------------------------------------------- burst --- */
-
 /** Hearts spray out of a button when something is favourited. */
 export function burst(button) {
   if (!button) return;
   replay(button, 'is-burst');
-  haptic([6, 30, 10]);
-  if (reducedMotion()) return;
-
-  const rect = button.getBoundingClientRect();
-  if (!rect.width) return;
-  const cx = rect.left + rect.width / 2;
-  const cy = rect.top + rect.height / 2;
-  const count = 9;
-
-  for (let i = 0; i < count; i++) {
-    const bit = document.createElement('i');
-    bit.className = 'spark' + (i % 3 === 0 ? ' spark--heart' : '');
-    const angle = (i / count) * Math.PI * 2 + Math.random() * 0.5;
-    const distance = 22 + Math.random() * 20;
-    bit.style.left = cx + 'px';
-    bit.style.top = cy + 'px';
-    bit.style.setProperty('--dx', (Math.cos(angle) * distance).toFixed(1) + 'px');
-    bit.style.setProperty('--dy', (Math.sin(angle) * distance).toFixed(1) + 'px');
-    bit.style.setProperty('--rot', Math.round(Math.random() * 90 - 45) + 'deg');
-    bit.style.animationDelay = Math.round(Math.random() * 40) + 'ms';
+  const box = button.getBoundingClientRect();
+  if (reducedMotion() || !box.width) return;
+  for (let i = 0; i < 9; i++) {
+    const bit = document.createElement('i'), angle = (i / 9) * Math.PI * 2 + Math.random() * 0.5, far = 22 + Math.random() * 22;
+    bit.className = 'spark';
+    bit.style.cssText = `left: ${box.left + box.width / 2 - 3}px; top: ${box.top + box.height / 2 - 3}px; --dx: ${(Math.cos(angle) * far).toFixed(1)}px; --dy: ${(Math.sin(angle) * far).toFixed(1)}px; --rot: ${Math.round(Math.random() * 90 - 45)}deg`;
     document.body.append(bit);
     bit.addEventListener('animationend', () => bit.remove(), { once: true });
   }
 }
 
-/* --------------------------------------------------------------- gliders --- */
+/* -------------------------------------------------------------- pouring --- */
+
+const sliding = new Map();         // name -> the box's four edges, each on its own spring
 
 /**
- * One highlight that slides between the options of a group, instead of each
- * option flashing its own background on and off.
+ * Moves a highlight to a new box [left, top, right, bottom] the way liquid goes: the edge in front
+ * runs ahead and the one behind follows, so it stretches on the way and closes up as it lands.
  */
+export function slide(name, el, to, { jump = false, keepWidth = false } = {}) {
+  const s = sliding.get(name) || sliding.set(name, { at: to.slice(), v: [0, 0, 0, 0] }).get(name);
+  s.to = to;
+  const write = () => {
+    const [l, t, r, b] = s.at;
+    el.style.transform = `translate3d(${keepWidth ? 0 : l.toFixed(1)}px, ${t.toFixed(1)}px, 0)`;
+    if (!keepWidth) el.style.width = (r - l).toFixed(1) + 'px';
+    el.style.height = Math.max(4, b - t).toFixed(1) + 'px';
+  };
+  if (jump || reducedMotion() || Math.abs(s.at[1] - to[1]) > 1600) { s.at = to.slice(); s.v.fill(0); write(); return; }
+  let last = performance.now();
+  run('slide:' + name, 60, (now) => {
+    const dt = Math.min(0.033, (now - last) / 1000);
+    last = now;
+    let moving = false;
+    for (let i = 0; i < 4; i++) {
+      const gap = s.to[i] - s.at[i], ahead = (i > 1) === gap > 0;                 // right and bottom lead when it moves their way
+      s.v[i] += (gap * (ahead ? 420 : 210) - s.v[i] * (ahead ? 36 : 27)) * dt;
+      s.at[i] += s.v[i] * dt;
+      if (Math.abs(gap) > 0.3 || Math.abs(s.v[i]) > 3) moving = true; else { s.at[i] = s.to[i]; s.v[i] = 0; }
+    }
+    write();
+    return moving;
+  });
+}
+
+let gliders = 0;
+/** One highlight for a group of options, poured to whichever is active. */
 export function glider(container, activeSelector) {
-  const pill = document.createElement('span');
+  const pill = document.createElement('span'), name = 'glider-' + ++gliders;
   pill.className = 'glider';
   pill.setAttribute('aria-hidden', 'true');
   container.prepend(pill);
   container.classList.add('has-glider');
-
   let placed = false;
   const update = () => {
     const active = container.querySelector(activeSelector);
-    if (!active || !active.offsetParent) {
-      pill.classList.remove('is-on');
-      return;
-    }
-    const box = container.getBoundingClientRect();
-    const rect = active.getBoundingClientRect();
-    if (!placed) pill.classList.add('no-anim');
-    pill.style.width = rect.width + 'px';
-    pill.style.height = rect.height + 'px';
-    pill.style.transform = `translate(${rect.left - box.left + container.scrollLeft - container.clientLeft}px, ${rect.top - box.top + container.scrollTop - container.clientTop}px)`;
-    pill.classList.add('is-on');
-    if (!placed) {
-      void pill.offsetWidth;
-      pill.classList.remove('no-anim');
-      placed = true;
-    }
+    pill.classList.toggle('is-on', Boolean(active?.offsetParent));
+    if (!active?.offsetParent) { placed = false; return; }
+    slide(name, pill, [active.offsetLeft, active.offsetTop, active.offsetLeft + active.offsetWidth, active.offsetTop + active.offsetHeight], { jump: !placed });
+    placed = true;
   };
-
   new ResizeObserver(update).observe(container);
-  // Only a change in which option is active matters. Ripples and the glider's
-  // own classes also touch `class`, and reacting to those would loop.
-  const flipped = (r) => r.target !== pill &&
-    /\bis-active\b/.test(r.oldValue || '') !== r.target.classList.contains('is-active');
+  const flipped = (r) => r.target !== pill && /\bis-active\b/.test(r.oldValue || '') !== r.target.classList.contains('is-active');
   new MutationObserver((records) => { if (records.some(flipped)) update(); })
     .observe(container, { subtree: true, attributes: true, attributeFilter: ['class'], attributeOldValue: true });
   document.fonts?.ready.then(update);
   update();
-  return update;
 }
 
-/* ---------------------------------------------------------- colour glide --- */
+/* --------------------------------------------------------------- scroll --- */
 
-let glideFrame = 0;
-const liveAccent = { a: null, b: null };
-
-const readRgb = (name) =>
-  getComputedStyle(document.documentElement).getPropertyValue(name).trim().split(/\s+/).map(Number);
-
-/**
- * Blend the accent colours to a new cover's palette over most of a second,
- * so the whole room shifts tone rather than cutting to it.
- */
-export function glideAccent(toA, toB, duration = 900) {
-  const root = document.documentElement;
-  cancelAnimationFrame(glideFrame);
-
-  const fromA = liveAccent.a || readRgb('--accent-rgb');
-  const fromB = liveAccent.b || readRgb('--accent-2-rgb');
-  if (reducedMotion() || fromA.length !== 3 || fromB.length !== 3) {
-    liveAccent.a = toA; liveAccent.b = toB;
-    root.style.setProperty('--accent-rgb', toA.join(' '));
-    root.style.setProperty('--accent-2-rgb', toB.join(' '));
-    return;
-  }
-
-  const start = performance.now();
-  const ease = (t) => 1 - (1 - t) ** 3;
-  const mix = (from, to, t) => from.map((v, i) => Math.round(v + (to[i] - v) * t));
-
-  const step = (now) => {
-    const t = ease(Math.min(1, (now - start) / duration));
-    liveAccent.a = mix(fromA, toA, t);
-    liveAccent.b = mix(fromB, toB, t);
-    root.style.setProperty('--accent-rgb', liveAccent.a.join(' '));
-    root.style.setProperty('--accent-2-rgb', liveAccent.b.join(' '));
-    if (t < 1) glideFrame = requestAnimationFrame(step);
-  };
-  glideFrame = requestAnimationFrame(step);
+/** The column labels get a backing once rows run under them. */
+export function refreshScrollFx() {
+  const head = $('#scroller .list-head');
+  if (head) head.classList.toggle('is-stuck', head.getBoundingClientRect().top - $('#scroller').getBoundingClientRect().top <= 1 && $('#scroller').scrollTop > 0);
 }
-
-/* ------------------------------------------------------------------ beat --- */
-
-let beatNodes = [];
-let lastBeat = -1;
-
-/**
- * Feed the current low-end energy (0..1). A few elements pulse with it:
- * the glow behind the cover, the play button, the room light and the seek bar.
- */
-export function setBeat(value) {
-  const v = reducedMotion() ? 0 : Math.round(clamp(value, 0, 1) * 100) / 100;
-  if (v === lastBeat) return;
-  lastBeat = v;
-  if (!beatNodes.length) beatNodes = $$('[data-beat]');
-  for (const node of beatNodes) node.style.setProperty('--beat', v);
-}
-
-/* ---------------------------------------------------------------- scroll --- */
-
-/** The header art eases back and the column labels gain depth as you scroll. */
-function wireScroll() {
-  const scroller = $('#scroller');
-  const hero = $('#hero');
-  let frame = 0;
-  const update = () => {
-    frame = 0;
-    const y = scroller.scrollTop;
-    const progress = clamp(y / Math.max(1, hero.offsetHeight), 0, 1);
-    hero.style.setProperty('--hs', progress.toFixed(3));
-    const head = scroller.querySelector('.list-head');
-    if (head) head.classList.toggle('is-stuck', head.getBoundingClientRect().top - scroller.getBoundingClientRect().top <= 1 && y > 0);
-  };
-  scroller.addEventListener('scroll', () => { frame ||= requestAnimationFrame(update); }, { passive: true });
-  return update;
-}
-
-let onScrollUpdate = () => {};
-export const refreshScrollFx = () => onScrollUpdate();
-
-export function initFx() {
-  wireRipples();
-  onScrollUpdate = wireScroll();
-  tilt($('#np-art'), { max: 9, lift: 1.025 });
-  tilt($('#hero-art'), { max: 10, lift: 1.03 });
-}
+export function initFx() { $('#scroller').addEventListener('scroll', refreshScrollFx, { passive: true }); }

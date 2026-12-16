@@ -1,0 +1,395 @@
+/* Everything that isn't the main window: the eras and sessions shelves, the menu, the dialogs, settings, the
+   equalizer, toasts and the boot screen. The glass rims of .menu, .modal-card, .toast and .eq-panel are baked by the
+   kiln (js/glass.js, js/look.js); here those four get their shape, the sheet under the glass, and what stands on it.
+   Colours and tokens come from app.css. Nothing here moves at rest. */
+
+/* ---------------------------------------------------------------- shared --- */
+/* Three kinds of relief, all lit from above: out of the glass, pressed into it, and a bead lying on it. */
+:where(.shelf, .menu, .modal, .toasts, .mini-seg, .empty) {
+  --rise: inset 0 1px .5px rgb(255 255 255 / .34), inset 0 -1px .5px rgb(255 255 255 / .1), 0 2px 6px -1px rgb(0 0 0 / .4);
+  --sink: inset 0 1.5px 4px rgb(0 0 0 / .5), inset 0 -1px .5px rgb(255 255 255 / .16);
+  --bead: radial-gradient(circle at 50% 20%, #fff 34%, color-mix(in srgb, rgb(var(--ink-b)) 34%, #fff) 72%, color-mix(in srgb, rgb(var(--ink-a)) 50%, #fff));
+  --on-ink: #140a0c;       /* the inks are always light enough to read on the dark room, so what lies on them is dark */
+}
+:where(.shelf, .menu, .modal, .toasts, .mini-seg, .empty), :where(.shelf, .menu, .modal, .toasts, .mini-seg, .empty) * { box-sizing: border-box; }
+:where(.card, .card-play, .menu button, .pl-pick button, .era-pick button, .device, .switch, .chip, .link-btn, .mini-seg button) {
+  margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer;
+}
+:is(.shelf, .menu, .modal, .toasts, .mini-seg) :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.menu[hidden], .modal[hidden] { display: none; }
+
+/* --------------------------------------------------------------- shelves --- */
+.shelf { --air: 28px; padding: 6px var(--air) 34px; }
+.shelf-head { display: flex; align-items: baseline; gap: 12px; margin: 18px 0 20px; }
+.shelf-head h2 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -.02em; }
+.shelf-head span { font-size: 13.5px; color: var(--dim); }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)); gap: 28px 22px; }
+
+/* A cover in a frame of thick glass: a hot line along the top, a band with light in it, a warm roll along the
+   bottom, and a second, inner lip where the glass meets the picture. --tint is the era's colour, or the playing cover's. */
+.card {
+  --tint: var(--era, var(--a)); --f: 9px; --round: 28px;
+  position: relative; isolation: isolate; display: block; width: 100%; min-width: 0; border-radius: var(--round); text-align: left;
+  transition: transform .2s ease-out;
+}
+.card:hover { transform: translateY(-4px); }
+.card:active { transform: scale(.985); }
+.card-art {
+  position: relative; aspect-ratio: 1; margin-bottom: 13px; border-radius: var(--round);
+  background: linear-gradient(168deg, rgb(255 255 255 / .26), rgb(var(--tint) / .2) 38%, rgb(var(--tint) / .42));
+  box-shadow:
+    inset 0 1.5px 1px rgb(255 255 255 / .62), inset 0 0 0 1px rgb(255 255 255 / .1), inset 0 0 10px rgb(var(--tint) / .5),
+    inset 0 -2.5px 2px color-mix(in srgb, rgb(var(--tint)) 42%, #fff),
+    0 3px 12px rgb(var(--tint) / .34), 0 22px 34px -20px rgb(0 0 0 / .9);
+}
+.card-art::before, .card-art::after { content: ''; position: absolute; inset: var(--f); border-radius: calc(var(--round) - var(--f)); pointer-events: none; }
+/* The pocket the picture sits in: what shows while it loads, or when there is none. */
+.card-art::before { background: radial-gradient(circle at 50% 24%, rgb(255 255 255 / .14), transparent 62%), rgb(8 5 7 / .62); }
+.card-art::after { box-shadow: 0 -1.5px 2px -.5px rgb(255 255 255 / .8), 0 1px 1px rgb(255 255 255 / .34), inset 0 2px 5px rgb(0 0 0 / .5); }
+.card-art img {
+  position: absolute; inset: var(--f); width: calc(100% - 2 * var(--f)); height: calc(100% - 2 * var(--f)); object-fit: cover;
+  border-radius: calc(var(--round) - var(--f)); opacity: 0; transition: opacity .2s;
+}
+.card-art img.is-loaded { opacity: 1; }
+.card-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px; font-size: 15px; font-weight: 700; letter-spacing: -.01em; }
+.card-sub { margin-top: 3px; padding: 0 4px; font-size: 12.5px; color: var(--dim); font-variant-numeric: tabular-nums; }
+
+/* The play bowl: a dark dish with a lit rim, there when the card is pointed at or in focus. */
+.card-play {
+  position: absolute; z-index: 2; right: calc(var(--f) + 10px); bottom: calc(var(--f) + 10px); width: 46px; height: 46px;
+  display: grid; place-items: center; border-radius: 50%; color: #fff; opacity: 0; transform: translateY(6px) scale(.9);
+  background: radial-gradient(circle at 50% 108%, rgb(var(--tint) / .7), transparent 52%), linear-gradient(#0b0708, #1a1113);
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / .42), inset 0 0 0 1.5px rgb(var(--tint) / .34),
+    inset 0 -2.5px 2px color-mix(in srgb, rgb(var(--tint)) 45%, #fff), 0 3px 12px rgb(var(--tint) / .5), 0 8px 20px -4px rgb(0 0 0 / .8);
+  transition: transform .2s var(--spring), opacity .16s;
+}
+.card-play .ic { width: 19px; height: 19px; }
+.card:is(:hover, :focus-within) .card-play { opacity: 1; transform: none; }
+.card .card-play:hover { transform: scale(1.07); }
+.card .card-play:active { transform: scale(.94); }
+@media (hover: none) { .card-play { opacity: 1; transform: none; } }
+
+/* The eras, oldest to newest: larger frames, each in its own light, strung on one thread. Every era is a bead on it and
+   its colour runs on toward the next. The shelf's side padding equals the gap, so a row's last thread ends at the edge. */
+.cards--eras { grid-template-columns: repeat(auto-fill, minmax(216px, 1fr)); gap: 40px var(--air); }
+.card--era { --f: 13px; --round: 36px; }
+.card--era::before {
+  content: ''; position: absolute; z-index: -1; inset: 8% -9% 14%; pointer-events: none; opacity: .5; transition: opacity .2s;
+  background: radial-gradient(closest-side, rgb(var(--era) / .62), rgb(var(--era) / .2) 62%, transparent);
+}
+.card--era:is(:hover, :focus-visible)::before { opacity: 1; }
+.card--era .card-art { margin: 0; }
+.card--era .card-art::after { background: linear-gradient(180deg, transparent 46%, color-mix(in srgb, rgb(var(--era)) 34%, transparent) 78%, color-mix(in srgb, rgb(var(--era)) 30%, rgb(0 0 0 / .86))); }
+.card-index {
+  position: absolute; z-index: 1; left: calc(var(--f) + 15px); bottom: calc(var(--f) + 9px);
+  font-size: 38px; font-weight: 800; line-height: 1; letter-spacing: -.045em; font-variant-numeric: tabular-nums; color: #fff;
+  text-shadow: 0 1px 2px rgb(0 0 0 / .5), 0 3px 16px rgb(0 0 0 / .6);
+}
+.card--era .card-title { position: relative; overflow: visible; padding: 44px 4px 0; font-size: 18px; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; }
+.card--era .card-title span { display: block; overflow: hidden; text-overflow: ellipsis; }
+.card--era .card-title::before {
+  content: ''; position: absolute; top: 21px; left: 21px; right: calc(-1 * var(--air)); height: 2px; border-radius: 2px;
+  background: linear-gradient(90deg, color-mix(in srgb, rgb(var(--era)) 70%, #fff), rgb(var(--era) / .7) 30%, rgb(var(--era) / .14));
+}
+.card--era:last-child .card-title::before { right: 0; background: linear-gradient(90deg, color-mix(in srgb, rgb(var(--era)) 70%, #fff), transparent); }
+.card--era .card-title::after {
+  content: ''; position: absolute; top: 11px; left: 0; width: 22px; height: 22px; border-radius: 50%;
+  background: radial-gradient(circle, transparent 4px, rgb(var(--era) / .3) 9px);
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / .75), inset 0 -1.5px 1.5px color-mix(in srgb, rgb(var(--era)) 60%, #fff), 0 0 16px rgb(var(--era) / .6);
+}
+.card--era .era-dot { position: absolute; top: 22px; left: 11px; margin: 0; translate: -50% -50%; }       /* the bead's core, whatever its size */
+
+.shelf-note { display: flex; align-items: center; gap: 14px; max-width: 74ch; margin: 34px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--soft); }
+.shelf-note .ic { width: 38px; height: 38px; padding: 10px; border-radius: 50%; color: rgb(var(--ink-b)); background: var(--well); box-shadow: var(--sink); }
+
+/* ----------------------------------------------------------- empty states --- */
+.empty { display: grid; justify-items: center; gap: 6px; margin: 0; padding: 60px 24px; text-align: center; text-wrap: balance; font-size: 13.5px; line-height: 1.5; color: var(--dim); }
+.empty > .ic { width: 64px; height: 64px; margin-bottom: 12px; padding: 20px; border-radius: 50%; color: var(--soft); background: var(--well); box-shadow: var(--sink); }
+.empty strong { font-size: 17px; font-weight: 700; letter-spacing: -.015em; color: var(--text); }
+
+/* ------------------------------------------------ eras / sessions switch --- */
+.mini-seg { position: relative; display: flex; padding: 3px; border-radius: 19px; background: var(--well); box-shadow: var(--sink); }
+.mini-seg button { position: relative; z-index: 1; min-height: 32px; padding: 0 14px; border-radius: 16px; font-size: 13px; font-weight: 650; color: var(--dim); }
+.mini-seg button:hover { color: var(--soft); }
+.mini-seg button.is-active { color: var(--text); }
+
+/* ------------------------------------------------------------------ menu --- */
+.menu {
+  position: fixed; z-index: 60; min-width: 248px; max-width: 360px; padding: 8px; border-radius: 24px;
+  background: var(--sheet); box-shadow: 0 26px 60px -14px rgb(0 0 0 / .75);
+  animation: sf-drop .18s ease-out;       /* no scale: the script measures the menu as it opens, to keep it in the window */
+}
+@keyframes sf-drop { from { opacity: 0; transform: translateY(-8px); } }
+.menu button { position: relative; display: flex; align-items: center; gap: 14px; width: 100%; min-height: 40px; padding: 0 14px; border-radius: 16px; font-size: 14.5px; text-align: left; color: var(--text); }
+.menu button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu button .ic { width: 19px; height: 19px; color: var(--soft); }
+.menu button span ~ .ic { width: 15px; height: 15px; margin-right: -3px; color: var(--dim); }       /* a submenu's chevron */
+.menu button:is(:hover, :focus-visible) { background: var(--raised); box-shadow: var(--rise); }
+.menu button:is(:hover, :focus-visible) .ic { color: var(--text); }
+.menu button.is-danger, .menu button.is-danger .ic { color: #ffa3ae; }
+.menu button.is-danger:is(:hover, :focus-visible) { background: rgb(255 70 94 / .24); color: #ffd9dd; }
+.menu hr { height: 1px; margin: 6px 14px; border: 0; background: var(--hair); }
+.menu-label { padding: 10px 14px 6px; font-size: 12px; font-weight: 650; color: var(--dim); }
+@media (max-height: 640px) { .menu button { min-height: 35px; } .menu hr { margin-block: 4px; } }
+
+/* --------------------------------------------------------------- dialogs --- */
+.modal { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 24px; }
+.modal-scrim { position: absolute; inset: 0; background: radial-gradient(90% 90% at 50% 46%, rgb(6 3 4 / .56), rgb(4 2 3 / .82)); animation: sf-fade .2s ease-out; }
+@keyframes sf-fade { from { opacity: 0; } }
+
+/* The card holds still and its body scrolls, so the baked rim (which reaches outside the card) is never cut or carried off. */
+.modal-card {
+  position: relative; display: flex; flex-direction: column; width: min(500px, 100%); max-height: min(88vh, 940px); border-radius: 40px;
+  background: var(--sheet); box-shadow: 0 50px 120px -24px rgb(0 0 0 / .85);
+  animation: sf-rise .28s cubic-bezier(.2, .9, .3, 1);
+}
+@keyframes sf-rise { from { opacity: 0; transform: translateY(18px); } }
+.modal-card:has(.settings-body) { width: min(880px, 100%); }
+.modal-card:has(.keys) { width: min(780px, 100%); }
+.modal-card:has(.era-pick) { width: min(760px, 100%); }
+/* 44px on every side; on the right that is 28 + an 8px scrollbar + 8 to keep it off the rim. Content fades before the rim. */
+.modal-body {
+  min-height: 0; margin-right: 8px; padding: 42px 28px 40px 44px;
+  overflow: hidden auto; overscroll-behavior: contain; scrollbar-gutter: stable;
+  mask-image: linear-gradient(transparent 12px, #000 40px, #000 calc(100% - 38px), transparent calc(100% - 12px));
+}
+:is(.modal-body, .pl-pick)::-webkit-scrollbar { width: 8px; }
+:is(.modal-body, .pl-pick)::-webkit-scrollbar-track { background: none; margin-block: 34px; }
+:is(.modal-body, .pl-pick)::-webkit-scrollbar-thumb { border: 0; border-radius: 4px; background: rgb(255 255 255 / .2); }
+:is(.modal-body, .pl-pick)::-webkit-scrollbar-thumb:hover { background: rgb(255 255 255 / .36); }
+.modal-body h2 { margin: 0; font-size: 27px; font-weight: 800; letter-spacing: -.02em; line-height: 1.15; overflow-wrap: anywhere; text-wrap: balance; }
+.modal-body p.sub { margin: 8px 0 26px; font-size: 14.5px; line-height: 1.45; color: var(--soft); }
+.modal-body > p:not(.sub) { max-width: 62ch; margin: 14px 0 0; font-size: 14.5px; line-height: 1.6; color: var(--soft); text-wrap: pretty; }
+.modal-actions { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 30px; }
+.modal-actions--split { justify-content: space-between; }
+.modal-links { display: flex; gap: 4px; margin-left: -14px; }
+.link-btn { min-height: 34px; padding: 0 14px; border-radius: 17px; font-size: 13.5px; font-weight: 600; color: var(--soft); }
+.link-btn:hover { color: var(--text); background: var(--raised); box-shadow: var(--rise); }
+
+.field {
+  display: block; width: 100%; min-width: 0; height: 46px; padding: 0 20px; border: 0; border-radius: 23px;
+  font: inherit; font-size: 15px; color: var(--text); caret-color: rgb(var(--ink-b)); background: var(--well); box-shadow: var(--sink);
+}
+.field::placeholder { color: var(--dim); opacity: 1; }
+.field::selection { color: var(--on-ink); background: rgb(var(--ink-b)); }
+
+/* Playlists to add to */
+.pl-pick { display: grid; gap: 2px; max-height: 330px; margin: 0 -18px; padding: 4px; overflow: hidden auto; }
+.pl-pick::-webkit-scrollbar-track { margin-block: 4px; }
+.pl-pick button { position: relative; display: flex; align-items: center; gap: 14px; min-height: 46px; padding: 0 14px; border-radius: 18px; text-align: left; font-size: 15px; }
+.pl-pick button:hover { background: var(--raised); box-shadow: var(--rise); }
+.pl-pick .ic { width: 20px; height: 20px; color: var(--soft); }
+.pl-pick button:first-child .ic { color: rgb(var(--ink-b)); }
+.pl-pick span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-pick em { font-style: normal; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--dim); }
+
+/* ------------------------------------------------------------ era picker --- */
+/* Each era is a pill of its own coloured glass; the one chosen is lit from inside. */
+.era-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.era-pick button {
+  position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto 16px; align-items: center; gap: 10px;
+  min-height: 46px; padding: 0 14px 0 18px; border-radius: 23px; text-align: left; font-size: 14px; color: var(--text);
+  background: linear-gradient(180deg, rgb(var(--era) / .2), rgb(var(--era) / .1) 45%, rgb(var(--era) / .26));
+  box-shadow: inset 0 1px .5px rgb(255 255 255 / .3), inset 0 0 0 1px rgb(var(--era) / .16), inset 0 -1.5px 1px rgb(var(--era) / .8);
+  transition: transform .2s var(--spring);
+}
+.era-pick button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+.era-pick button em { font-style: normal; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--soft); }
+.era-pick button:hover { background: linear-gradient(180deg, rgb(var(--era) / .34), rgb(var(--era) / .2) 45%, rgb(var(--era) / .42)); }
+.era-pick button:active { transform: scale(.97); }
+.era-pick button.is-on {
+  background: linear-gradient(180deg, rgb(var(--era) / .52), rgb(var(--era) / .4) 45%, rgb(var(--era) / .7));
+  box-shadow: inset 0 1.5px 1px rgb(255 255 255 / .6), inset 0 -2px 1.5px color-mix(in srgb, rgb(var(--era)) 45%, #fff), 0 4px 18px -2px rgb(var(--era) / .6);
+}
+.era-check { width: 16px; height: 16px; opacity: 0; }
+.era-pick button.is-on .era-check { opacity: 1; }
+.era-new { display: flex; align-items: center; gap: 10px; margin-top: 18px; }
+.era-new .field { flex: 1; }
+
+/* ------------------------------------------------------- keys, shortcuts --- */
+.modal-body kbd {
+  display: inline-grid; place-items: center; min-width: 30px; height: 28px; padding: 0 9px 1px; border-radius: 9px;
+  font: inherit; font-size: 12.5px; font-weight: 650; line-height: 1; color: var(--text); background: var(--raised);
+  box-shadow: inset 0 1px .5px rgb(255 255 255 / .5), inset 0 -2.5px 1px rgb(0 0 0 / .3), inset 0 0 0 1px rgb(255 255 255 / .07), 0 2px 3px rgb(0 0 0 / .45);
+}
+.era-pick kbd { min-width: 22px; height: 21px; padding: 0 5px 1px; border-radius: 7px; font-size: 12px; color: var(--soft); }
+.era-pick kbd.is-blank { visibility: hidden; }
+.keys { display: grid; grid-template-columns: 1fr 1fr; column-gap: 48px; }
+.keys div { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 45px; border-bottom: 1px solid var(--hair); font-size: 14.5px; color: var(--soft); }
+.keys div:nth-last-child(-n+2) { border-bottom: 0; }
+.keys b { display: flex; gap: 5px; }
+
+/* -------------------------------------------------------------- settings --- */
+.settings-body { display: grid; }
+.settings-body > * + * { margin-top: 30px; padding-top: 30px; border-top: 1px solid var(--hair); }
+.setting-head { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 16px; padding-bottom: 8px; margin-bottom: 14px; }
+.setting-head + .setting-head { padding-top: 18px; border-top: 1px solid var(--hair); }
+.setting-head b { font-size: 16px; font-weight: 700; letter-spacing: -.01em; }
+.setting-head p { max-width: 66ch; margin: 4px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--soft); text-wrap: pretty; }
+.setting-head:has(.setting-icon) b { font-size: 19px; font-weight: 800; letter-spacing: -.02em; }
+.setting-head:has(.setting-icon) p { margin-top: 2px; }
+.setting-head > .switch { grid-column: 3; }       /* rows with nothing beside the switch still line it up with the others */
+.setting-head .num { font-size: 13px; color: var(--soft); }
+.setting-icon {
+  display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; color: #fff;
+  background: radial-gradient(circle at 50% 110%, rgb(var(--a) / .62), transparent 56%), linear-gradient(#0b0708, #1a1113);
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / .4), inset 0 0 0 1.5px rgb(var(--a) / .3), inset 0 -2px 2px color-mix(in srgb, rgb(var(--b)) 60%, #fff), 0 4px 16px -2px rgb(var(--a) / .45);
+}
+.setting-icon .ic { width: 21px; height: 21px; }
+.setting-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.setting-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 18px; }
+.setting-foot .link-btn { margin-right: -14px; white-space: nowrap; }
+.setting-foot .pill--sm { height: 36px; padding: 0 16px; font-size: 13.5px; }
+.setting-foot .pill--sm .ic { width: 17px; height: 17px; }
+.unlock { display: grid; gap: 18px; }
+.unlock p { max-width: 70ch; margin: 0; font-size: 14px; line-height: 1.6; color: var(--soft); }
+.unlock p b { font-weight: 700; color: var(--text); }
+
+/* A well with a glass bead in it; when on, ink has filled the well. */
+.switch { position: relative; flex: none; width: 58px; height: 32px; border-radius: 16px; background: var(--well); box-shadow: var(--sink); }
+.switch::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--ink-fill); opacity: 0; transition: opacity .16s;
+  box-shadow: inset 0 1.5px 3px rgb(0 0 0 / .28), inset 0 -1px 1px rgb(255 255 255 / .6), 0 2px 14px -1px rgb(var(--a) / .6);
+}
+.switch i {
+  position: absolute; left: 4px; top: 4px; width: 24px; height: 24px; border-radius: 50%; transition: transform .2s var(--spring);
+  background: radial-gradient(circle at 50% 20%, #fff, rgb(255 255 255 / .62) 74%);       /* off: clear glass, a little grey */
+  box-shadow: 0 2px 5px rgb(0 0 0 / .5), inset 0 -1px 1px rgb(255 255 255 / .8);
+}
+.switch.is-on::before { opacity: 1; }
+.switch.is-on i { transform: translateX(26px); background: var(--bead); }
+
+/* The slider. Its line is the thumb's border-image, stretched far out to both sides and clipped by the input:
+   ink on the left of the thumb, empty well on the right, without a script. */
+.setting input[type="range"] { appearance: none; height: 32px; margin: 0; overflow: hidden; border-radius: 10px; background: none; cursor: pointer; }
+.setting input[type="range"]::-webkit-slider-thumb {
+  appearance: none; width: 20px; height: 20px; border-radius: 50%; background: var(--bead); box-shadow: 0 1px 4px rgb(0 0 0 / .6);
+  border-image: linear-gradient(90deg, rgb(var(--ink-a)) 50%, rgb(255 255 255 / .18) 0) 0 1 / 8px 100vw / 0 100vw;
+}
+
+/* Where the sound comes out */
+.devices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 6px 10px; margin: 0 -10px; }
+.device { position: relative; display: grid; grid-template-columns: 42px minmax(0, 1fr) 24px; align-items: center; gap: 14px; min-height: 62px; padding: 10px 18px 10px 10px; border-radius: 31px; text-align: left; }
+.device:hover { background: rgb(255 255 255 / .05); }
+.device.is-on { background: var(--raised); box-shadow: var(--rise), 0 4px 22px -6px rgb(var(--a) / .5); }
+.device-icon { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; color: var(--soft); background: var(--well); box-shadow: var(--sink); }
+.device-icon .ic { width: 20px; height: 20px; }
+.device.is-on .device-icon { color: rgb(var(--ink-b)); }
+.device-text { min-width: 0; }
+.device-text b, .device-text em { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.device-text b { font-size: 14.5px; font-weight: 650; }
+.device-text em { margin-top: 2px; font-style: normal; font-size: 12.5px; color: var(--dim); }
+.device-check { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: var(--on-ink); background: var(--well); box-shadow: var(--sink); }
+.device-check .ic { width: 15px; height: 15px; }
+.device.is-on .device-check { background: var(--ink-fill); box-shadow: inset 0 1px 1px rgb(255 255 255 / .6); }
+.device.is-pop { animation: sf-pop .2s ease-out; }
+@keyframes sf-pop { 45% { transform: scale(1.015); } }
+
+.notice { display: flex; gap: 12px; padding: 14px 18px; border-radius: 22px; font-size: 13.5px; line-height: 1.5; color: var(--soft); background: var(--well); box-shadow: var(--sink); }
+.notice .ic { width: 19px; height: 19px; margin-top: 1px; color: rgb(var(--ink-b)); }
+.notice--danger { color: #ffd9dd; background: rgb(255 70 94 / .16); }
+.notice--danger .ic { color: #ffa3ae; }
+
+/* ------------------------------------------------------------- equalizer --- */
+.setting--eq .setting-head { grid-template-columns: auto minmax(0, 1fr) auto; margin-bottom: 16px; }
+.setting--eq :is(.eq-panel, .eq-presets) { transition: opacity .2s; }
+.setting--eq.is-off :is(.eq-panel, .eq-presets) { opacity: .5; }
+
+/* Scale, bands, preamp. --t is the length of a fader; everything in the panel lines up on the faders' middle. */
+.eq-panel {
+  --t: 164px; position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
+  padding: 24px 30px 22px 26px; border-radius: 32px; background: var(--sheet);
+}
+/* Three lines, half a fader apart: each lands on its own height. */
+.eq-panel::before {
+  content: '+12 dB\A 0 dB\A -12 dB' / ''; grid-area: 1 / 1; margin-block: calc(var(--t) / -4); padding-right: 12px;
+  white-space: pre; text-align: right; font-size: 12px; line-height: calc(var(--t) / 2); font-variant-numeric: tabular-nums; color: var(--dim);
+}
+.eq-stack { grid-area: 1 / 2; display: grid; align-items: center; min-width: 0; }
+.eq-stack > * { grid-area: 1 / 1; }       /* the faders stand on the curve they make */
+/* The curve is drawn for 15 dB each way with 6px to spare, the faders run 12: at this height their decibels agree. */
+.eq-curve {
+  display: block; width: 100%; height: calc(var(--t) * 1.25 + 12px); pointer-events: none;
+  background: radial-gradient(50% 46% at 50% 82%, rgb(var(--a) / .22), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+}
+.eq-bands { position: relative; display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); }
+.eq-band { position: relative; display: grid; grid-template-rows: 18px var(--t) 18px; row-gap: 15px; justify-items: center; align-items: center; border-radius: 16px; }
+.eq-band--pre { grid-area: 1 / 3; width: 48px; margin-left: 46px; }
+.eq-band--pre::before { content: ''; position: absolute; left: -24px; top: 6px; bottom: 6px; width: 1px; background: linear-gradient(transparent, rgb(255 255 255 / .24) 14%, rgb(255 255 255 / .24) 86%, transparent); }
+.eq-value, .eq-label { font-size: 12px; line-height: 18px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.eq-value { font-weight: 650; color: var(--text); }
+.eq-label { color: var(--soft); }
+.eq-band.is-zero .eq-value { color: var(--dim); }
+.eq-band:is(:hover, .is-dragging) .eq-value { color: var(--text); }
+
+/* The whole 40px column takes the pointer; what shows is a thin well, a little longer than the thumb's travel. */
+.eq-track { position: relative; width: 40px; height: 100%; cursor: ns-resize; touch-action: none; }
+.eq-track::before { content: ''; position: absolute; inset: -9px calc(50% - 3.5px); border-radius: 4px; background: var(--well); box-shadow: var(--sink), 0 0 0 .5px rgb(255 255 255 / .12); }
+.eq-zero { position: absolute; left: calc(50% - 9px); top: 50%; width: 18px; height: 1px; background: rgb(255 255 255 / .28); }
+.eq-fill { position: absolute; left: calc(50% - 2.5px); width: 5px; border-radius: 3px; background: var(--ink-fill); box-shadow: 0 0 10px rgb(var(--a) / .6); opacity: calc(.6 + var(--lift, 0) * .4); }
+.eq-knob {
+  position: absolute; left: calc(50% - 17px); width: 34px; height: 18px; border-radius: 9px;
+  margin-bottom: -2px;       /* the script centres a thumb 14px tall */
+  background: linear-gradient(180deg, #fff 8%, color-mix(in srgb, rgb(var(--ink-b)) 46%, #fff) 46%, color-mix(in srgb, rgb(var(--ink-a)) 52%, #8d7f82) 92%);
+  box-shadow: inset 0 1px .5px #fff, inset 0 -1.5px 1px rgb(255 255 255 / .7), 0 3px 8px rgb(0 0 0 / .6), 0 0 12px rgb(var(--a) / .34);
+  transition: transform .16s var(--spring);
+}
+.eq-band:hover .eq-knob { transform: scale(1.07); }
+.eq-band.is-dragging .eq-knob { transform: scale(1.16); }
+.eq-band.is-snap .eq-track { animation: sf-snap .2s ease-out; }
+@keyframes sf-snap { 40% { transform: scaleY(.95); } }
+
+.eq-presets { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+.eq-presets .chip { position: relative; height: 34px; padding: 0 16px; border-radius: 17px; font-size: 13.5px; font-weight: 600; color: var(--soft); background: var(--raised); box-shadow: var(--rise); transition: transform .2s var(--spring); }
+.eq-presets .chip:hover { color: var(--text); }
+.eq-presets .chip:active { transform: scale(.95); }
+.eq-presets .chip.is-on { font-weight: 700; color: var(--on-ink); background: var(--ink-fill); box-shadow: inset 0 1px 1px rgb(255 255 255 / .6), 0 3px 16px -3px rgb(var(--a) / .7); }
+.eq-hint { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--dim); }
+.eq-hint .ic { width: 17px; height: 17px; }
+
+/* ---------------------------------------------------------------- toasts --- */
+.toasts { position: fixed; z-index: 80; inset: auto 24px calc(var(--bar-h) + 30px); display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: none; }
+.toast {
+  position: relative; display: flex; align-items: center; gap: 12px; max-width: min(600px, 100%); min-height: 46px; padding: 10px 22px 10px 18px;
+  border-radius: 22px; font-size: 14.5px; font-weight: 600; line-height: 1.35; background: var(--sheet); box-shadow: 0 18px 44px -12px rgb(0 0 0 / .75);
+  animation: sf-toast .28s cubic-bezier(.2, .9, .3, 1);
+}
+.toast.is-out { animation: sf-gone .2s ease-in forwards; }
+@keyframes sf-toast { from { opacity: 0; transform: translateY(16px); } }
+@keyframes sf-gone { to { opacity: 0; transform: translateY(-8px); } }
+.toast .ic { width: 20px; height: 20px; color: rgb(var(--ink-b)); }
+.toast .ghost-btn { height: 34px; margin: -6px -14px -6px 2px; padding: 0 14px; border-radius: 17px; font-size: 14px; font-weight: 700; }
+
+/* ------------------------------------------------------------------ boot --- */
+.boot { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: radial-gradient(46% 52% at 50% 56%, rgb(var(--a) / .16), transparent), #0a0607; transition: opacity .3s, visibility 0s .3s; }
+.boot.is-done { opacity: 0; visibility: hidden; pointer-events: none; }
+.boot-inner { display: grid; justify-items: center; gap: 22px; }
+.boot-mark { width: 50px; height: 60px; fill: none; stroke: #fff; stroke-width: 7.5; stroke-linecap: round; }
+.boot-mark circle { fill: rgb(var(--ink-a)); stroke: none; }
+.boot-inner p { margin: 0; font-size: 14.5px; color: var(--soft); }
+
+/* ---------------------------------------------------------- small windows --- */
+@media (max-width: 760px) {
+  .modal { padding: 12px; }
+  .modal-body { padding-inline: 26px 10px; }
+  .keys, .era-pick { grid-template-columns: 1fr; }
+  .keys div:nth-last-child(2) { border-bottom: 1px solid var(--hair); }
+  .eq-panel { padding-inline: 14px; }
+  .eq-panel::before, .eq-hint { display: none; }
+  .eq-band--pre { margin-left: 22px; }
+  .eq-band--pre::before { left: -11px; }
+  .eq-knob { left: calc(50% - 12px); width: 24px; }
+}
+
+/* ------------------------------------------------------------ less motion --- */
+/* One millisecond, not none: a toast takes itself away when its leaving animation ends, so there has to be one. */
+@media (prefers-reduced-motion: reduce) {
+  :is(.shelf, .menu, .modal, .toasts, .mini-seg, .boot),
+  :is(.shelf, .menu, .modal, .toasts, .mini-seg) *,
+  :is(.shelf, .menu, .modal) *::before { animation-duration: 1ms !important; transition-duration: 0s !important; transition-delay: 0s !important; }
+}
+html.reduce-motion :is(.shelf, .menu, .modal, .toasts, .mini-seg, .boot),
+html.reduce-motion :is(.shelf, .menu, .modal, .toasts, .mini-seg) *,
+html.reduce-motion :is(.shelf, .menu, .modal) *::before { animation-duration: 1ms !important; transition-duration: 0s !important; transition-delay: 0s !important; }

@@ -1,14 +1,16 @@
 /** Bootstrap: load data, wire every control, then get out of the way. */
 
 import { $, $$, h, icon, clamp, debounce, fmtTime, plural, toast, api } from './util.js';
-import { store, load, onChange, setSetting, toggleFavorite, sessions } from './store.js';
+import { store, currentList, load, onChange, setSetting, toggleFavorite, sessions } from './store.js';
 import { initArt, warmThumbnails, thumbUrl } from './art.js';
 import {
   player, current, onPlayer, playList, toggle, next, prev,
   seek, nudge, setVolume, toggleMute, reshuffle, clearQueue, addToQueue, cue,
   updateMediaSession, initLoudness, getAnalyser, outputLatency,
 } from './player.js';
-import { startVisualizer } from './viz.js';
+import { startVisualizer, feel } from './viz.js';
+import { initLook, breathe, followLine, stage } from './look.js';
+import { initWave, songShape, paintSeek } from './wave.js';
 import { openLyrics, closeLyrics, lyricsOpen, kick as kickLyrics } from './lyrics.js';
 import { initOutput } from './output.js';
 import { openSettings } from './settings.js';
@@ -39,6 +41,12 @@ async function boot() {
   await computeEraColors();
   applySettings();
   const words = await lyricsState();
+  glider($('#nav-primary'), '.nav-item.is-active');
+  glider($('#sort-seg'), 'button.is-active');
+  glider($('#side-switch'), 'button.is-active');
+  glider($('.rail-tabs'), '.rail-tab.is-active');
+  initLook();
+  initWave();
   ui.render();
   if (words?.running) followLyrics();                          // one started before this window opened
   ui.renderNowPlaying();
@@ -47,10 +55,6 @@ async function boot() {
   startVisualizer($('#viz'));
   initOutput();
   initFx();
-  glider($('#nav-primary'), '.nav-item.is-active');
-  glider($('#sort-seg'), 'button.is-active');
-  glider($('#side-switch'), 'button.is-active');
-  glider($('.rail-tabs'), '.rail-tab.is-active');
 
   $('#boot').classList.add('is-done');
 
@@ -172,7 +176,8 @@ function wire() {
   $('#btn-settings').addEventListener('click', openSettings);
   $('#btn-rescan').addEventListener('click', rescan);
   $('#btn-lyrics-refresh').addEventListener('click', refreshLyrics);
-  $('#btn-lyrics').addEventListener('click', toggleLyrics);
+  for (const id of ['#btn-lyrics', '#np-cover', '#np-line', '#pb-open']) $(id).addEventListener('click', toggleLyrics);
+  for (const type of ['focus', 'blur']) window.addEventListener(type, () => breathe(bassLevel));
   for (const button of $$('#side-switch button')) {
     button.addEventListener('click', () => ui.setSideList(button.dataset.side));
   }
@@ -330,13 +335,14 @@ function wire() {
       updateMediaSession(track, track?.art ? location.origin + thumbUrl(track.art) : null);
     }
     if (what === 'time') ui.renderTime();
-    if (what === 'buffer') ui.renderBuffer();
     if (what === 'volume') renderVolume();
     if (what === 'playing' && 'mediaSession' in navigator) {
       navigator.mediaSession.playbackState = player.audio.paused ? 'paused' : 'playing';
     }
     if (what === 'time' || what === 'playing' || what === 'track') tellTaskbar();
-    if (what !== 'buffer' && what !== 'volume') kickLyrics();
+    if (what !== 'buffer' && what !== 'volume') { kickLyrics(); followLine(); }
+    if (what === 'track') songShape(current());
+    if (what === 'playing' || what === 'track') { breathe(bassLevel); if (!player.audio.paused) feel(); }
   });
   // The desktop window's taskbar button: previous / play-pause / next under its thumbnail.
   window.desktop?.onTransport((what) => ({ prev, next: () => next(false), toggle })[what]?.());
@@ -361,7 +367,7 @@ function toggleLyrics() {
     track: () => { const t = current(); return t && { id: t.id, title: t.title, artist: [t.artist, ...t.features].filter(Boolean).join(', ') || 'Unknown artist', cover: t.art ? '/api/art/' + encodeURIComponent(t.art) : null }; },
     time: () => player.audio.currentTime - outputLatency(), duration: () => (Number.isFinite(player.audio.duration) ? player.audio.duration : current()?.duration || 0),
     playing: () => !player.audio.paused, seek, toggle, prev, next: () => next(false), level: bassLevel,
-    finish: store.settings.lyricsFinish, setFinish: (name) => setSetting('lyricsFinish', name),
+    stage, palette: false, finish: store.settings.lyricsFinish, setFinish: (name) => setSetting('lyricsFinish', name),
     lyrics: (track) => fetch('/api/lyrics/' + track.id + (store.settings.lyricsOnline === false ? '' : '?online=1')).then((r) => (r.ok ? r.text() : null)),
   });
 }
@@ -408,9 +414,7 @@ function viewTracks() {
   if (store.view.kind === 'eras' && !store.query) {
     return eras().flatMap((e) => e.tracks);
   }
-  return [...document.querySelectorAll('#tracklist .row')]
-    .map((row) => store.byId.get(row.dataset.id))
-    .filter(Boolean);
+  return currentList();
 }
 
 function playCurrentView(shuffle) {
@@ -442,20 +446,19 @@ function rebuildLinearOrder() {
 
 function wireSeek() {
   const bar = $('#pb-seek');
-  const ghost = $('#pb-ghost');
   const tip = $('#pb-tip');
   let scrubbing = false;
 
   const ratioAt = (clientX) => {
     const rect = bar.getBoundingClientRect();
-    return clamp((clientX - rect.left - 6) / (rect.width - 12), 0, 1);
+    return clamp((clientX - rect.left) / rect.width, 0, 1);
   };
   const duration = () => (Number.isFinite(player.audio.duration) ? player.audio.duration : current()?.duration || 0);
 
   const preview = (clientX) => {
     const ratio = ratioAt(clientX);
     const rect = bar.getBoundingClientRect();
-    ghost.style.width = (ratio * 100).toFixed(2) + '%';
+    paintSeek(undefined, ratio);
     tip.textContent = fmtTime(ratio * duration());
     tip.style.left = clamp((clientX - rect.left), 26, rect.width - 26) + 'px';
     return ratio;
@@ -464,6 +467,7 @@ function wireSeek() {
   bar.addEventListener('pointermove', (event) => {
     if (!scrubbing) preview(event.clientX);
   });
+  bar.addEventListener('pointerleave', () => { if (!scrubbing) paintSeek(undefined, null); });
 
   bar.addEventListener('pointerdown', (event) => {
     if (!duration()) return;
@@ -471,13 +475,13 @@ function wireSeek() {
     bar.classList.add('is-scrubbing');
     bar.setPointerCapture(event.pointerId);
     const ratio = preview(event.clientX);
-    $('#pb-fill').style.width = (ratio * 100).toFixed(2) + '%';
+    paintSeek(ratio, null);
   });
 
   bar.addEventListener('pointermove', (event) => {
     if (!scrubbing) return;
     const ratio = preview(event.clientX);
-    $('#pb-fill').style.width = (ratio * 100).toFixed(2) + '%';
+    paintSeek(ratio, null);
     $('#pb-cur').textContent = fmtTime(ratio * duration());
   });
 
@@ -649,7 +653,8 @@ async function lyricsState() {
   try {
     const status = await api('/api/lyrics');
     store.noLyrics = new Set(status.missing);
-    return status;
+    store.listening = status.listening;
+    return { ...status, running: status.running || status.listening.running };
   } catch { return null; }
 }
 
@@ -657,10 +662,22 @@ async function lyricsState() {
 async function refreshLyrics() {
   const button = $('#btn-lyrics-refresh');
   if (button.dataset.running) { button.querySelector('span').textContent = 'Stopping…'; await api('/api/lyrics/refresh?stop=1', { method: 'POST' }); return; }
-  if (store.settings.lyricsOnline === false) { toast('Turn on "Find lyrics online" in Settings first', 'x'); return; }
+  if (store.settings.lyricsListen === undefined && store.listening?.installed && !(await askToListen())) return;
+  if (store.settings.lyricsOnline === false && !store.settings.lyricsListen) { toast('Both ways of finding lyrics are switched off in Settings', 'x'); return; }
   if (!(await rescan())) return;
   try { await api('/api/lyrics/refresh', { method: 'POST' }); } catch (err) { toast('Lyrics refresh failed', 'x'); console.error(err); return; }
   followLyrics();
+}
+
+/** Asked once, because it is heavy: may this PC listen to the songs as well? Kept in Settings. */
+function askToListen() {
+  return new Promise((done) => {
+    const choose = (on) => () => { setSetting('lyricsListen', on); ui.closeModal(); done(true); };
+    ui.openModal(h('h2', null, 'Let this PC listen to the songs?'),
+      h('p', null, 'The lyrics site has no words for many songs, and for some it has the wrong ones. Your graphics card can listen to each song, time every word, and write the words down when there are none.'),
+      h('p', null, 'It takes about a minute and a quarter a song, hours for a whole library. It works while Jusic is open, stops by itself when a game starts, and carries on afterwards. Nothing leaves this PC.'),
+      h('div.modal-actions', null, h('button.pill', { onclick: choose(false) }, 'Only look online'), h('button.pill.pill--primary', { onclick: choose(true) }, 'Listen too')));
+  });
 }
 
 /** Shows how far the refresh has got, and what it found at the end. */
@@ -669,8 +686,10 @@ async function followLyrics() {
   button.dataset.running = '1';
   let status;
   while ((status = await lyricsState())?.running) {
-    if (label.textContent !== 'Stopping…') label.textContent = status.total ? `Lyrics ${status.done} of ${status.total}` : 'Checking…';
-    await new Promise((done) => setTimeout(done, 1000));
+    const l = status.listening;
+    if (label.textContent !== 'Stopping…') label.textContent = l.running ? (l.waiting ? 'Waiting for your game' : `Listening ${l.done} of ${l.total}`) : status.total ? `Lyrics ${status.done} of ${status.total}` : 'Checking…';
+    button.title = l.title ? 'Listening to ' + l.title + '. Click to stop.' : 'Click to stop';
+    await new Promise((done) => setTimeout(done, l.running ? 4000 : 1000));
   }
   delete button.dataset.running;
   label.textContent = 'Refresh lyrics';

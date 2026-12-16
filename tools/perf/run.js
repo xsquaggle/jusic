@@ -314,6 +314,8 @@ async function run() {
   process.on('exit', app.stop);                                   // never leave the test server behind
   const page = await connect(DEBUG_PORT, (t) => t.url.startsWith(app.address));
   const ui = UI[arg('ui', 'old')];
+  // --awake: the page believes its window is in front (the ink drifts only then), though it never takes the focus.
+  if (args.includes('--awake')) await page.send('Page.addScriptToEvaluateOnNewDocument', { source: 'document.hasFocus = () => true;' }).then(() => page.send('Page.reload')).then(() => sleep(2500));
   const home = app.address + (arg('page') ? '/' + arg('page') : '');
   if (args.includes('--demo')) { await page.send('Page.enable'); await page.send('Page.addScriptToEvaluateOnNewDocument', { source: demoScript() }); }
   if (arg('page')) await page.send('Page.navigate', { url: home });

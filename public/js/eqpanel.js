@@ -10,6 +10,7 @@ import {
 } from './eq.js';
 import { getAnalyser, player } from './player.js';
 import { haptic, replay, reducedMotion } from './fx.js';
+import { run, stop } from './loop.js';
 
 const FREQ_LO = 32;
 const FREQ_HI = 16000;
@@ -172,7 +173,7 @@ function curve(canvas) {
     const state = eq();
     const dbs = response(freqs);
     const points = [];
-    for (let i = 0; i < POINTS; i++) points.push([xOf(freqs[i]), yOf(dbs[i])]);
+    for (let i = 0; i < POINTS; i++) points.push([xOf(freqs[i]), yOf(dbs[i] - state.preamp)]);      // the curve runs through the thumbs: the preamp has its own
 
     const line = new Path2D();
     line.moveTo(points[0][0], points[0][1]);
@@ -183,8 +184,8 @@ function curve(canvas) {
     }
 
     const under = new Path2D(line);
-    under.lineTo(width, yOf(0));
-    under.lineTo(0, yOf(0));
+    under.lineTo(width, height);
+    under.lineTo(0, height);
     under.closePath();
     const fade = ctx.createLinearGradient(0, 0, 0, height);
     fade.addColorStop(0, `rgb(${primary} / .3)`);
@@ -204,34 +205,17 @@ function curve(canvas) {
     ctx.stroke(line);
     ctx.shadowBlur = 0;
 
-    // A handle per band, sitting on the curve.
-    for (let b = 0; b < BANDS.length; b++) {
-      const x = xOf(BANDS[b].freq);
-      const y = yOf(state.gains[b] + (state.on ? state.preamp : 0));
-      ctx.fillStyle = `rgb(${primary})`;
-      ctx.beginPath();
-      ctx.arc(x, y, 3.4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = 'rgb(255 255 255 / .9)';
-      ctx.beginPath();
-      ctx.arc(x, y, 1.4, 0, Math.PI * 2);
-      ctx.fill();
-    }
     ctx.globalAlpha = 1;
   }
 
   // The panel is built before it is put on screen, so the loop waits to be
   // attached, and only gives up once it has been attached and then removed.
-  let raf = 0;
   let attached = false;
-  const loop = () => {
-    if (canvas.isConnected) attached = true;
-    else if (attached) return;
-    raf = requestAnimationFrame(loop);
-    if (attached) draw();
-  };
-  loop();
-  return () => cancelAnimationFrame(raf);
+  run('eq-curve', 30, () => {
+    if (canvas.isConnected) { attached = true; draw(); }
+    return canvas.isConnected || !attached;
+  });
+  return () => stop('eq-curve');
 }
 
 /* ---------------------------------------------------------------- section --- */

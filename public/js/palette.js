@@ -41,6 +41,13 @@ function vivify(rgb, targetL = 0.6) {
 }
 
 /** @returns {{a:number[], b:number[], c:number[]}} sRGB 0..255 */
+/** A cover colour as ink: at full strength, deeper (g above 1) or lighter (below), and never too dark to read. */
+export function inkOf(c, g, floor = 110) {
+  const peak = Math.max(...c, 1), full = c.map((x) => 255 * (x / peak) ** g);
+  const lift = Math.max(0, floor - (0.3 * full[0] + 0.59 * full[1] + 0.11 * full[2]));
+  return full.map((x) => Math.round(Math.min(255, x + lift)));
+}
+
 export function paletteFromImage(image) {
   const size = 48;
   const canvas = document.createElement('canvas');

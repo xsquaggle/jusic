@@ -69,8 +69,15 @@ function canvasFor(bitmap, className) {
   return canvas;
 }
 
+/** Puts the glass back under an element whose contents were replaced (a menu, a dialog). */
+export function regrip(el) {
+  const s = surfaces.get(el);
+  if (s?.canvas && !s.canvas.isConnected) el.prepend(s.canvas);
+}
+
 /** Puts a bitmap on a surface: in place, or as a new layer fading in over the old one. */
 function put(s, bitmap, fadeDelay = -1) {
+  regrip(s.el);
   if (s.canvas && fadeDelay < 0) { s.canvas.getContext('bitmaprenderer').transferFromImageBitmap(bitmap); return; }
   const old = s.canvas;
   s.canvas = canvasFor(bitmap, 'glass-bake');

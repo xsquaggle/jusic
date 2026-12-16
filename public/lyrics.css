@@ -31,6 +31,10 @@
   width: calc(100% + 2 * var(--bleed)); height: calc(100% + 2 * var(--bleed));
 }
 
+/* Over the main window the view lies on its ink, and needs no room of its own. */
+.lyrics.on-ink { background: none; }
+.on-ink :is(.ly-room, .ly-wash, .ly-veil) { display: none; }
+
 /* ------------------------------------------------------------------ room --- */
 /* The glass room in the cover's colours; over it the cover itself, blurred to a field of colour;
    over that a veil that keeps the words' side dark enough to read. */
@@ -66,6 +70,8 @@
 .ly-cover.is-bare img { display: none; }
 .ly-title { margin-top: 1.25em; max-width: 100%; font-size: clamp(24px, 2.2vw, 44px); font-weight: 800; letter-spacing: -.018em; line-height: 1.15; text-wrap: balance; }
 .ly-artist { margin-top: .3em; font-size: clamp(14px, 1.1vw, 22px); color: rgb(255 255 255 / .86); text-shadow: 0 1px 10px rgb(0 0 0 / .5); }
+.ly-from { margin-top: .5em; font-size: 12.5px; color: rgb(255 255 255 / .6); }
+.ly-from:empty { display: none; }
 .ly-seek { width: min(26vw, 46vh); border-radius: 2px; }
 .ly-seek i { display: block; height: 100%; border-radius: 2px; transform-origin: 0 50%; transform: scaleX(0); background: linear-gradient(90deg, rgb(var(--ly-a)), #fff); }
 .ly-seek { cursor: pointer; background-clip: content-box; box-sizing: content-box; padding: 10px 0; margin-top: calc(1.7em - 10px); height: 3px; background-color: rgb(255 255 255 / .16); overflow: visible; }

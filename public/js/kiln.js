@@ -177,6 +177,7 @@ void main() {
   vec2 p = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y);
   o = uMode == 1 ? room(p) : uMode == 2 ? bowl(p) : glass(p);
   o.rgb += (hash(p + uLook.w) - .5) / 255. * smoothstep(0., .08, o.a);          // dither: dark gradients never band (and nothing where there is no glass)
+  if (uMode != 1) { vec2 m = min(p, uSize - p) / uPx; o *= smoothstep(0., 10., min(m.x, m.y)); }       // glow and shadow are gone before the picture ends
   if (uMelt.x > 0.) o *= 1. - smoothstep(uSize.y - uMelt.x, uSize.y - uMelt.y, p.y);
 }`;
 

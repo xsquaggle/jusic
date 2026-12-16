@@ -8,7 +8,6 @@
  */
 
 import { api, clamp } from './util.js';
-import { glideAccent } from './fx.js';
 
 const THUMB_SIZE = 224;
 const haveThumb = new Set();      // art filenames with a cached thumbnail
@@ -241,36 +240,6 @@ export async function paletteFor(artName) {
   } finally {
     pending.delete(key);
   }
-}
-
-/* ---------------------------------------------------------------- theming --- */
-
-const DEFAULT_ACCENT = [139, 92, 246];
-const DEFAULT_SECOND = [56, 189, 248];
-let ambientSlot = 0;
-
-/** Repaint the accent colour and the blurred backdrop for a track. */
-export async function applyTheme(track) {
-  const layers = document.querySelectorAll('.ambient-art');
-
-  if (!track || !track.art) {
-    glideAccent(DEFAULT_ACCENT, DEFAULT_SECOND);
-    layers.forEach((layer) => layer.classList.remove('is-on'));
-    return;
-  }
-
-  const url = `url("${thumbUrl(track.art)}")`;
-  const incoming = layers[ambientSlot % layers.length];
-  const outgoing = layers[(ambientSlot + 1) % layers.length];
-  ambientSlot++;
-
-  incoming.style.setProperty('--art', url);
-  incoming.classList.add('is-on');
-  outgoing.classList.remove('is-on');
-
-  const palette = await paletteFor(track.art);
-  if (!palette) return;
-  glideAccent(palette.color, palette.palette?.[0] || DEFAULT_SECOND);
 }
 
 /** Set a CSS background-image variable on an element, if there is art for it. */
