@@ -2,8 +2,9 @@
 
 A local music player for the files on your own machine. It runs a tiny web
 server on your PC, reads the tags out of your audio files, and serves a player
-in the browser. Nothing is uploaded anywhere — the server only listens on
-`127.0.0.1`, so it is reachable from this computer and nowhere else.
+in the browser. The server only listens on `127.0.0.1`, so it is reachable from
+this computer and nowhere else. The one thing it ever asks the internet for is
+timed lyrics (see **Lyrics**), and that can be switched off.
 
 ## Running it
 
@@ -16,6 +17,12 @@ hidden and opens Chrome or Edge in app mode pointed at it. The server keeps a
 live connection to the page, so when the last window closes it shuts itself
 down about ten seconds later. There is also a **Quit jusic** button at the
 bottom of the sidebar.
+
+### The desktop app
+
+`npm install` once, then `npm run desktop`, or `npm run shortcut:frosted` for a
+**Jusic frosted** shortcut. The same player in a window of its own, with
+taskbar buttons and Windows' media keys.
 
 ### Other ways to start it
 
@@ -49,6 +56,17 @@ and the up-next queue — drag queue entries to reorder them.
 Right-click a track (or use the **···** button) for play next, add to queue,
 add to a playlist, set its era, jump to its era or session, reveal the file in
 Explorer, or save a copy.
+
+### Lyrics
+
+Press **L**, or click the cover, for the words full screen, lit as they are
+sung. **Refresh lyrics** in the sidebar picks up new songs and looks for words
+for every song without them: first at lrclib.net (a song's title and artist are
+sent), then, if you allow it, by having your graphics card listen to the song,
+which also times every word and catches lyrics that belong to another song. That
+needs the lyrics engine (`tools/lyrics/README.md`), takes about a minute and a
+quarter a song, and stops by itself while you play a game. A `.lrc` file beside
+a song always wins. Your music files are never changed.
 
 ### Eras
 

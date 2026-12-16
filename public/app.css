@@ -82,7 +82,7 @@ body.no-rail .rail { display: none; }
 .nav-item:hover { color: #fff; }
 .nav-item:active { transform: scale(.975); }
 .nav-item.is-active { color: #fff; font-weight: 700; }
-.nav-item.is-active .ic { color: rgb(var(--ink-b)); opacity: 1; }
+.nav-item.is-active .ic { opacity: 1; }
 #nav-playlists .nav-item.is-active, #nav-sessions .nav-item.is-active { background: var(--raised); box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), inset 0 -8px 14px -8px rgb(var(--a) / .55); }
 .nav-count { font-style: normal; font-size: 12px; font-weight: 600; color: var(--dim); font-variant-numeric: tabular-nums; }
 .nav-group { display: flex; flex-direction: column; gap: 5px; min-height: 0; }
@@ -124,7 +124,7 @@ body.no-rail .rail { display: none; }
 .icon-btn:active { transform: scale(.88); }
 .icon-btn--sm { width: 28px; height: 28px; }
 .icon-btn--sm .ic { width: 15px; height: 15px; }
-.icon-btn.is-on { color: rgb(var(--ink-b)); }
+.icon-btn.is-on { color: color-mix(in oklab, rgb(var(--ink-b)), #fff 45%); }
 .icon-btn.toggle.is-on::after { content: ''; position: absolute; bottom: 2px; width: 4px; height: 4px; border-radius: 50%; background: rgb(var(--ink-a)); box-shadow: 0 0 7px 1px rgb(var(--ink-a) / .9); }
 .only-narrow { display: none; }
 
@@ -137,7 +137,7 @@ body.no-rail .rail { display: none; }
 .hero-art.is-empty { display: grid; place-items: center; }
 .hero-art.is-empty .ic { width: 34%; height: 34%; color: var(--dim); }
 .hero-text { min-width: 0; padding-bottom: 6px; }
-.hero-kicker { color: rgb(var(--ink-b)); }
+.hero-kicker { color: rgb(255 255 255 / .82); }
 .hero.is-era .hero-kicker { color: color-mix(in srgb, rgb(var(--era)) 60%, #fff); }
 .hero-title {
   margin: 4px 0 10px -.04em; font-size: clamp(34px, 5.4cqi, 76px); font-weight: 850; line-height: 1.02; letter-spacing: -.045em; text-wrap: balance; overflow-wrap: anywhere; padding-bottom: .08em;
@@ -326,7 +326,7 @@ body.is-playing .play-btn .ic-pause { opacity: 1; }
 
 /* ---------------------------------------------------------- narrower --- */
 @media (max-height: 900px) { :root { --bar-h: 116px; } .hero-art { --s: 150px; } .np-facts { gap: 5px 16px; } }
-@media (max-width: 1380px) { :root { --side-w: 232px; --rail-w: 316px; } }
+@media (max-width: 1380px) { :root { --side-w: 236px; --rail-w: 316px; } .sidebar-foot .ghost-btn { padding: 0 9px; gap: 8px; font-size: 12px; } }
 @media (max-width: 1160px) {
   .app { grid-template-columns: var(--side-w) minmax(0, 1fr); }
   .rail { position: fixed; right: var(--gap); top: 42px; bottom: calc(var(--bar-h) + 30px); width: var(--rail-w); z-index: 20; background: var(--sheet); border-radius: var(--r); visibility: hidden; }

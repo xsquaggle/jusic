@@ -85,7 +85,7 @@ function put(s, bitmap, fadeDelay = -1) {
   s.canvas.style.opacity = 0;
   old.after(s.canvas);
   fading.add({ canvas: s.canvas, old, from: performance.now() + fadeDelay });
-  run('glass-fade', 30, stepFades);     // stepped by the clock: a CSS animation would redraw at the display's 360 Hz
+  run('glass-fade', 20, stepFades);     // stepped by the clock: a CSS animation would redraw at the display's 360 Hz
 }
 
 const fading = new Set();     // new layers on their way in
@@ -120,7 +120,7 @@ function pourInto(s, old, from) {
   const reach = Math.hypot(s.w, s.h) + 260;
   const token = ++s.token;
   const started = performance.now();
-  run('pour:' + s.seed, 25, (now) => {
+  run('pour:' + s.seed, 18, (now) => {
     if (token !== s.token) return false;                   // a newer bake took over
     const t = Math.min(1, (now - started) / 1150);
     if (t === 1) { draw(s); return false; }

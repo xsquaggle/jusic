@@ -150,34 +150,11 @@ vec4 bowl(vec2 p) {
   return mix(vec4(tint * bloom, clamp(bloom * .7 + shadow, 0., 1.)), vec4(c * .96, .96), clamp(.5 - d, 0., 1.));
 }
 
-// The room behind everything: a dark, warm ground with slow wisps of the cover's colour, and the
-// window's own rim of light hugging its edge.
-vec4 room(vec2 p) {
-  vec3 A, B, C; float lead;
-  palette(p, 0., A, B, C, lead);
-  vec2 u = p / uSize.y;
-  float tm = uLook.z, seed = uLook.w;
-  vec2 warp = vec2(fbm(u * 1.2 + vec2(tm * .020, 0.) + seed), fbm(u * 1.2 + vec2(5.2, tm * .016) + seed));
-  float w1 = smoothstep(.3, .8, fbm(u * vec2(.9, 2.) + warp * 1.9));                 // broad veils
-  float f = fbm(u * vec2(1.6, .9) + warp.yx * 2.6 + 9.);
-  float w2 = pow(1. - abs(2. * f - 1.), 3.5) * smoothstep(.2, .7, w1 + .25);         // soft currents of light riding them
-  vec3 c = C * .2 + vec3(.022, .014, .016) + A * w1 * .13 + mix(A, B, .5) * w2 * .26 + mix(A, vec3(1.), .4) * lead * .12;
-  c *= mix(1.1, .6, smoothstep(.1, 1.15, length((p - uSize * vec2(.5, .66)) / uSize.y)));
-  // The window's rim: a hot line on the edge and light gathering inside it, most along the bottom.
-  vec4 edge = vec4(p.x, uSize.x - p.x, p.y, uSize.y - p.y) / uPx;                    // left, right, top, bottom
-  float along = fbm(vec2(u.x * 3., seed * 3.)), up = fbm(vec2(u.y * 3., seed * 5.));  // the rim is never even
-  vec3 tint = mix(A, B, .5 + .5 * sin(u.x * 2.2 + seed));
-  c += tint * (exp(-edge.w / 34.) * .5 * (.5 + along) + exp(-edge.z / 24.) * .24 * (.5 + along) + (exp(-edge.x / 24.) + exp(-edge.y / 24.)) * .26 * (.5 + up));
-  float inside = -box(p, vec4(uSize * .5, uSize * .5), 8. * uPx);
-  c += vec3(1., .9, .85) * exp(-sq((inside - uPx) / (.8 * uPx))) * mix(.42, .72, smoothstep(.3, 1., p.y / uSize.y)) * (.6 + .8 * along);
-  return vec4(c, 1.);
-}
-
 void main() {
   vec2 p = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y);
-  o = uMode == 1 ? room(p) : uMode == 2 ? bowl(p) : glass(p);
+  o = uMode == 2 ? bowl(p) : glass(p);
   o.rgb += (hash(p + uLook.w) - .5) / 255. * smoothstep(0., .08, o.a);          // dither: dark gradients never band (and nothing where there is no glass)
-  if (uMode != 1) { vec2 m = min(p, uSize - p) / uPx; o *= smoothstep(0., 10., min(m.x, m.y)); }       // glow and shadow are gone before the picture ends
+  vec2 m = min(p, uSize - p) / uPx; o *= smoothstep(0., 10., min(m.x, m.y));       // glow and shadow are gone before the picture ends
   if (uMelt.x > 0.) o *= 1. - smoothstep(uSize.y - uMelt.x, uSize.y - uMelt.y, p.y);
 }`;
 
@@ -206,7 +183,7 @@ function start() {
 }
 
 const unit = (rgb) => rgb.map((v) => v / 255);
-export const MODE = { glass: 0, room: 1, bowl: 2 };
+export const MODE = { glass: 0, bowl: 2 };
 
 /**
  * Bakes one surface and returns it as an ImageBitmap (hand it to a 'bitmaprenderer' canvas).

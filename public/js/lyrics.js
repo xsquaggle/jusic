@@ -111,7 +111,6 @@ export function openLyrics(source) {
   const el = document.createElement('div');
   el.className = 'lyrics';
   el.innerHTML = `
-    <div class="ly-room"></div><canvas class="ly-wash" width="96" height="96" aria-hidden="true"></canvas><div class="ly-veil"></div>
     <div class="ly-brand" aria-hidden="true"><svg viewBox="0 0 40 48"><path d="M28 6v24.5a10.5 10.5 0 0 1-17.6 7.700"/><circle cx="10.800" cy="37" r="5.500"/></svg><span>Jusic</span></div>
     <aside class="ly-side">
       <div class="ly-cover"><img alt=""><svg class="ly-note" viewBox="0 0 40 48"><path d="M28 6v24.5a10.5 10.5 0 0 1-17.6 7.700"/><circle cx="10.800" cy="37" r="5.500"/></svg></div>
@@ -131,7 +130,7 @@ export function openLyrics(source) {
     el, source, q, lines: [], trackId: undefined, active: -2, focus: 0, last: performance.now(), opened: performance.now(),
     light: { x: 0, y: 0, vx: 0, vy: 0, on: 0, beat: 0 }, shown: -1, clock: '', idle: 0, drift: 0, state: null,
   };
-  view.els = { side: q('.ly-side'), wash: q('.ly-wash'), light: q('.ly-light'), dots: q('.ly-dots'), beads: [...q('.ly-dots').children], glyph: q('.ly-bowl--play path'), seek: q('.ly-seek i'), bar: q('.ly-seek'), times: [...q('.ly-times').children] };
+  view.els = { side: q('.ly-side'), light: q('.ly-light'), dots: q('.ly-dots'), beads: [...q('.ly-dots').children], glyph: q('.ly-bowl--play path'), seek: q('.ly-seek i'), bar: q('.ly-seek'), times: [...q('.ly-times').children] };
   // A dialog over the app: what is behind it is out of reach of the keyboard and of screen readers until it closes.
   for (const [name, value] of [['role', 'dialog'], ['aria-modal', 'true'], ['aria-label', 'Lyrics'], ['tabindex', '-1']]) el.setAttribute(name, value);
   view.back = document.activeElement;
@@ -139,8 +138,7 @@ export function openLyrics(source) {
   for (const n of view.behind) n.inert = true;
   el.focus({ preventScroll: true });
   el.dataset.finish = source.finish === 'clear' ? 'clear' : 'frost';
-  el.classList.toggle('on-ink', Boolean(source.stage));
-  if (source.stage) lend(); else glass(q('.ly-room'), { mode: MODE.room, bleed: 0 });
+  lend();
   glass(q('.ly-pane'), { radius: 46, rim: 11, body: 0.3, bleed: 36, pour: true });    // the slab the words sit in (frosted finish)
   glass(q('.ly-cover'), { rim: 22, body: 0.6, bleed: 40, shape: (w, h) => [[w / 2, h / 2, w / 2, h / 2, w * 0.1], [w / 2, h / 2, w * 0.445, h * 0.445, w * 0.07, 1]] });
 
@@ -187,13 +185,13 @@ export function openLyrics(source) {
 /** On the main window's ink: where this view's slab lies on it, if it has one. */
 function lend() {
   const pane = view.q('.ly-pane');
-  view.source.stage?.take(() => (view?.el.dataset.finish === 'frost' ? [{ el: pane, radius: 46, dim: 0.3 }] : []));
+  view.source.stage.take(() => (view?.el.dataset.finish === 'frost' ? [{ el: pane, radius: 46, dim: 0.3 }] : []));
 }
 
 export function closeLyrics() {
   if (!view) return;
   const v = view;
-  v.source.stage?.give();
+  v.source.stage.give();
   view = null;
   window.removeEventListener('keydown', v.onKey, true);
   document.removeEventListener('fullscreenchange', v.onFull);
@@ -207,7 +205,7 @@ export function closeLyrics() {
   run('lyrics-out:' + from, 30, (now) => {                     // fade away, then leave (its own name: a second close must not orphan the first)
     const t = Math.min(1, (now - from) / 260);
     v.el.style.opacity = 1 - t;
-    v.source.stage?.clear(view ? 1 : 1 - t);
+    v.source.stage.clear(view ? 1 : 1 - t);
     if (t === 1) { unglass(v.el); v.el.remove(); return false; }
   });
 }
@@ -241,7 +239,6 @@ async function load(track) {
   if (bare) {                                                  // no cover: the mark in the frame, an empty room, silver glass
     v.q('.ly-cover img').removeAttribute('src');
     v.el.style.removeProperty('--ink-img');
-    v.q('.ly-wash').getContext('2d', { willReadFrequently: true }).clearRect(0, 0, 96, 96);
     tint(v, { a: [176, 182, 194], b: [214, 219, 228], c: [70, 74, 84] });
   }
   if (!track) { v.q('.ly-empty').innerHTML = '<em>Nothing is playing</em>'; return; }
@@ -251,19 +248,6 @@ async function load(track) {
     image.decode().then(() => {
       if (view !== v || v.trackId !== track.id) return;
       v.q('.ly-cover img').src = track.cover;
-      // The cover as light: blurred small, kept only where it is bright, at the full strength of its own
-      // colour, and stretched over the window (no blend mode needed: where the cover is dark, nothing is drawn).
-      const ctx = v.q('.ly-wash').getContext('2d', { willReadFrequently: true });
-      ctx.clearRect(0, 0, 96, 96);
-      ctx.filter = 'blur(5px) saturate(2.4) contrast(1.35)';
-      ctx.drawImage(image, -14, -14, 124, 124);
-      const px = ctx.getImageData(0, 0, 96, 96);
-      for (let i = 0; i < px.data.length; i += 4) {
-        const peak = Math.max(px.data[i], px.data[i + 1], px.data[i + 2]) || 1;
-        for (let c = 0; c < 3; c++) px.data[i + c] += ((px.data[i + c] / peak) * 255 - px.data[i + c]) * 0.55;   // most of the way to full strength: rich, not neon
-        px.data[i + 3] = Math.min(255, peak);
-      }
-      ctx.putImageData(px, 0, 0);
       const field = Object.assign(document.createElement('canvas'), { width: 112, height: 112 }), pen = field.getContext('2d');
       pen.filter = 'blur(7px) saturate(1.5) brightness(1.15)';     // soft and large: it varies from word to word, never inside one (that would read as a wipe)
       pen.drawImage(image, -16, -16, 144, 144);
@@ -377,7 +361,7 @@ function frame(now) {
     v.shown = fade;
     const ease = 1 - (1 - fade) ** 3;
     v.el.style.opacity = Math.min(1, fade * 1.6);
-    v.source.stage?.clear(Math.min(1, fade * 1.6));
+    v.source.stage.clear(Math.min(1, fade * 1.6));
     E.side.style.transform = fade < 1 && !still ? `translate3d(0, ${((1 - ease) * 26).toFixed(1)}px, 0) scale(${(0.965 + 0.035 * ease).toFixed(4)})` : '';
   }
   const isPlaying = v.source.playing();
@@ -385,11 +369,6 @@ function frame(now) {
     v.state = isPlaying;
     if (E.glyph) E.glyph.closest('button').title = isPlaying ? 'Pause' : 'Play';
     if (E.glyph) E.glyph.setAttribute('d', isPlaying ? 'M7 4.500h3.600v15H7zM13.400 4.500H17v15h-3.600z' : 'M8 5.100v13.800a1 1 0 0 0 1.500.9l11.200-6.900a1 1 0 0 0 0-1.800L9.500 4.300A1 1 0 0 0 8 5.100Z');
-  }
-  // The field of colour behind everything turns very slowly: eight small steps a second, each too small to see.
-  if (isPlaying && !still && !v.source.stage && now - v.drift > 250) {
-    v.drift = now;
-    E.wash.style.transform = `rotate(${(Math.sin(now / 47000) * 9).toFixed(3)}deg) scale(${(1.08 + Math.sin(now / 31000) * 0.05).toFixed(4)})`;
   }
   const track = v.source.track();
   if ((track ? track.id : null) !== v.trackId) load(track);

@@ -1,0 +1,56 @@
+{
+ "label": "window-3",
+ "app": "electron",
+ "exe": "electron.exe",
+ "date": "2026-12-16T02:49:39.008Z",
+ "cpus": 16,
+ "results": [
+  {
+   "id": "S9",
+   "name": "Ten track changes, one a second",
+   "size": "max",
+   "run": 1,
+   "seconds": 10,
+   "samples": [ 3.23, 9.8, 10.64, 9.3, 10.61, 11.83, 10.93, 9.72, 3.61, 10.16
+   ],
+   "mean": 8.98,
+   "p95": 11.83,
+   "max": 11.83,
+   "top": "electron gpu-process 68%",
+   "gpuMean": 4.97,
+   "gpuMax": 7.3,
+   "memMB": 1013,
+   "machine": 20.07,
+   "notes": ""
+  },
+  {
+   "id": "SL",
+   "name": "Playing with the lyrics view open",
+   "size": "max",
+   "run": 1,
+   "seconds": 36,
+   "samples": [ 1.93, 2.48, 1.83, 1.37, 3.33, 2.63, 1.28, 1.76, 2.92, 1.76, 1.86, 1.76, 2.64, 1.47, 1.54, 2.44, 1.96, 1.26, 1.27, 2.45, 1.66, 1.47, 1.96, 2.51, 1.08, 1.17, 2.36, 0.49, 0.67, 0.49, 1.07, 1.28, 2.44, 3.12, 2.83, 2.15
+   ],
+   "mean": 1.85,
+   "p95": 3.12,
+   "max": 3.33,
+   "top": "electron gpu-process 57%",
+   "gpuMean": 1.67,
+   "gpuMax": 2.9,
+   "memMB": 981,
+   "machine": 8.62,
+   "notes": "playing true, a line in focus true"
+  }
+ ],
+ "conditions": {
+  "devtools": "attached on 127.0.0.1:9333",
+  "audio": "--mute-audio (the audio path runs; the speakers are silent)",
+  "screen": "the second monitor (the owner was using the main one)",
+  "focus": "the window was never the active one (the keyboard focus stayed with the owner)",
+  "stacking": "under the owner's windows, with Chromium's occlusion check off so the page rendered as if in view",
+  "machineBefore": "18.58% of the machine busy with other things",
+  "gpuBefore": "94.69% summed over every process's 3D engines",
+  "max": "1920 x 1032 CSS px (window 1920 x 1032), scale 1, screen 1920 x 1080",
+  "refresh": "363 Hz (frames a second the page is offered)"
+ }
+}

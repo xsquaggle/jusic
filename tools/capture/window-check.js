@@ -52,7 +52,7 @@ const CHECKS = `(async () => {
   r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 700, clientY: 500 })); await wait(300);
   ok('track menu', shown($('#context-menu')) && $('#context-menu').querySelector('.glass-bake'), $$('#context-menu button').length + ' items'); $('#scroller').dispatchEvent(new Event('scroll')); document.body.click(); await wait(200);
   for (const [k, what] of [[',', 'settings'], ['.', 'equaliser'], ['?', 'shortcuts']]) { key(k); await wait(420); ok(what + ' opens', shown($('#modal-card')) && $('#modal-card').querySelector('.glass-bake') !== null, $('#modal-card h2, #modal-card h3')?.textContent); key('Escape'); await wait(220); ok(what + ' closes', $('#modal').hidden); }
-  $('#btn-lyrics').click(); await wait(1500); ok('lyrics open on the ink', L.lyricsOpen() && $('.lyrics').classList.contains('on-ink') && getComputedStyle($('.app')).visibility === 'hidden'); key('Escape'); await wait(800);
+  $('#btn-lyrics').click(); await wait(1500); ok('lyrics open on the ink', L.lyricsOpen() && getComputedStyle($('.app')).visibility === 'hidden'); key('Escape'); await wait(800);
   ok('lyrics close, the window is back', !$('.lyrics') && getComputedStyle($('.app')).visibility === 'visible' && !$('.app').inert);
   if (store.settings.sort !== view0.sort) $('[data-sort=' + view0.sort + ']').click();
   return JSON.stringify({ out, errors: window.__errors || [] });

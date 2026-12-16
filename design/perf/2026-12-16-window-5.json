@@ -1,0 +1,38 @@
+{
+ "label": "window-5",
+ "app": "electron",
+ "exe": "electron.exe",
+ "date": "2026-12-16T02:51:49.549Z",
+ "cpus": 16,
+ "results": [
+  {
+   "id": "S9",
+   "name": "Ten track changes, one a second",
+   "size": "max",
+   "run": 1,
+   "seconds": 15,
+   "samples": [ 3.04, 11.22, 11.95, 11.29, 12.96, 12.71, 11.66, 10.3, 3.13, 11.61, 2.94, 1.35, 0.89, 1.36, 0.88
+   ],
+   "mean": 7.15,
+   "p95": 12.96,
+   "max": 12.96,
+   "top": "electron gpu-process 64%",
+   "gpuMean": 3.89,
+   "gpuMax": 7.13,
+   "memMB": 1032,
+   "machine": 16.26,
+   "notes": ""
+  }
+ ],
+ "conditions": {
+  "devtools": "attached on 127.0.0.1:9333",
+  "audio": "--mute-audio (the audio path runs; the speakers are silent)",
+  "screen": "the second monitor (the owner was using the main one)",
+  "focus": "the window was never the active one (the keyboard focus stayed with the owner)",
+  "stacking": "under the owner's windows, with Chromium's occlusion check off so the page rendered as if in view",
+  "machineBefore": "4.87% of the machine busy with other things",
+  "gpuBefore": "0.21% summed over every process's 3D engines",
+  "max": "1920 x 1032 CSS px (window 1920 x 1032), scale 1, screen 1920 x 1080",
+  "refresh": "362 Hz (frames a second the page is offered)"
+ }
+}

@@ -4,7 +4,7 @@
  * Jusic and writes every 1-second sample to design/perf/<date>-<label>.json.
  *
  *   node tools/perf/run.js --label baseline-edge [--app edge] [--screen other|main] [--sizes default,max] [--runs 2] [--only S1,S9]
- *   node tools/perf/run.js --app electron --ui spike --page spike.html ...     another page of the app, with its own profile
+ *   --awake: the page believes its window is in front, so what only moves while you look at it is measured too
  *   ... --demo                                                                 with the demo library and its timed lyrics injected
  *   node tools/perf/run.js --table design/perf/a.json [design/perf/b.json]     prints the table(s)
  *
@@ -52,14 +52,6 @@ const UI = {
       await page.clickOn('.rail-tab[data-tab="now"]');
     },
     library: async (page) => page.clickOn('.nav-item[data-view="all"]'),
-  },
-  // The stage 2 material spike (--ui spike --page spike.html): the glass with a pretend transport.
-  spike: {
-    ready: `!!(window.spike && 'playing' in window.spike)`,
-    playing: `spike.playing`,
-    seekTo: (fromEnd) => `spike.seekTo(${fromEnd})`,
-    row: '.row', scroller: '#rows', sidebar: '#sidebar', play: '.bowl--play', next: '.bowl--next',
-    focus: async () => {}, library: async () => {},
   },
 };
 
@@ -267,12 +259,14 @@ const SCENARIOS = {
   S5S: { name: 'Scrolling the whole library, pointer across rows', seconds: 32,
     prep: async (c) => { await setPlaying(c, true); await c.page.eval(c.ui.seekTo(170)); },
     run: wheelAndSweep },
-  // The full-screen lyrics view while a song with timed lyrics plays (spike page with --demo): words wiping, lines
-  // changing, one long gap with its beads.
+  // The full-screen lyrics view while the first song that has lyrics plays, from a third of the way in.
   SL: { name: 'Playing with the lyrics view open', seconds: 60,
     // Playing first: once the view is open it covers the page's own play button.
-    prep: async (c) => { await setPlaying(c, true); await c.page.eval('(spike.lyrics({ fullscreen: false }), 1)'); await sleep(1500); await c.page.eval('spike.seekTo(226 - 14)'); await pointerOut(c); },
-    run: async (c) => { await sleep(20000); c.note(await c.page.eval(`'playing ' + spike.playing + ', line ' + (document.querySelector('.ly-line.is-active') || {}).textContent`)); },
+    prep: async (c) => {
+      await c.page.eval("(async () => { const { store } = await import('/js/store.js'), p = await import('/js/player.js'); for (const t of store.tracks) if (!store.noLyrics.has(t.id) && (await fetch('/api/lyrics/' + t.id)).ok) { p.playTrack(t, [t], 'Lyrics'); return t.title; } })()");
+      await sleep(1500); await c.page.eval("import('/js/player.js').then((p) => (p.seek(p.player.audio.duration / 3), document.querySelector('#btn-lyrics').click()))"); await sleep(1500); await pointerOut(c);
+    },
+    run: async (c) => { await sleep(20000); c.note(await c.page.eval("import('/js/player.js').then((p) => 'playing ' + !p.player.audio.paused + ', a line in focus ' + Boolean(document.querySelector('.ly-line.is-active')))")); },
     after: async (c) => { await c.page.eval('import("/js/lyrics.js").then((m) => m.closeLyrics())'); await sleep(600); } },
   S6: { name: 'Resizing while playing', seconds: 40,
     prep: async (c) => { await setPlaying(c, true); await c.page.eval(c.ui.seekTo(120)); },

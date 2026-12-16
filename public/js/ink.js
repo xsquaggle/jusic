@@ -43,7 +43,7 @@ void main() {
     if (d < 0.) {
       vec2 e = vec2(box(at + vec2(1, 0), uSlab[i], uGlass[i].x) - d, box(at + vec2(0, 1), uSlab[i], uGlass[i].x) - d);
       float roll = exp(d / 16.);                       // strongest right at the edge
-      lens = -e * roll * roll * 70.; inside = smoothstep(0., -7., d); dim = uGlass[i].y;
+      lens = -e * roll * roll * 80. * smoothstep(0., -6., d); inside = smoothstep(0., -7., d);      // both from nothing at the edge: no seam dim = uGlass[i].y;
       depth = clamp((at.y - uSlab[i].y + uSlab[i].w) / (2. * uSlab[i].w), 0., 1.);
     }
   }
@@ -80,7 +80,9 @@ void main() {
 
   // Through a slab: dimmer, milky, a little lighter at its top, where the room's light falls in.
   vec3 milk = mix(uA, uB, .5) * .05 + .036;
-  vec3 frost = c * dim + milk * (1.25 - .75 * depth);
+  vec3 frost = c * dim * mix(2., 1., smoothstep(0., .42, depth)) + milk * (1.25 - .75 * depth);          // clearest at the top, where there is least to read
+  float y = dot(frost, vec3(.3, .59, .11)), most = mix(.4, .12, smoothstep(.08, .44, depth));      // however bright the cover, white text stays readable on the slab
+  frost *= 1. / (1. + y / most);
   c = mix(c, frost, inside);
   vec2 v = uv * 2. - 1.;
   c *= 1. - .34 * dot(v * .72, v * .72) * (1. - .5 * inside);
@@ -132,7 +134,8 @@ const ROUGH = 0.55;                // the size of a moving picture against a sti
 
 /**
  * @param {HTMLCanvasElement} canvas  fills the window, behind everything
- * @param {function(): {el: Element, radius: number, dim: number}[]} slabs  the glass lying over it
+ * @param {function(): {el: Element, radius: number, dim: number, trim: ?number[]}[]} slabs  the glass lying over it
+ *   (trim: how much of its height to leave off at the top and the bottom)
  */
 export function inkRoom(canvas, slabs) {
   start();
@@ -163,7 +166,7 @@ export function inkRoom(canvas, slabs) {
     clearTimeout(settle);
     settle = setTimeout(() => {
       s.w = window.innerWidth; s.h = window.innerHeight;
-      s.boxes = (borrowed || slabs)().map(({ el, radius, dim }) => { let x = 0, y = 0; for (let n = el; n; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; } const w = el.offsetWidth / 2, h = el.offsetHeight / 2; return [x + w, y + h, w, h, radius, dim]; })      // laid out, whatever is moving on top of that.filter((b) => b[2] > 4 && b[3] > 4).slice(0, 6);
+      s.boxes = (borrowed || slabs)().map(({ el, radius, dim, trim = [0, 0] }) => { let x = 0, y = 0; for (let n = el; n; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; } const w = el.offsetWidth / 2, H = el.offsetHeight, h = (H * (1 - trim[0] - trim[1])) / 2; return [x + w, y + H * trim[0] + h, w, h, radius, dim]; })      // laid out, whatever is moving on top of that.filter((b) => b[2] > 4 && b[3] > 4).slice(0, 6);
       paint();
     }, wait);
   }
@@ -177,8 +180,8 @@ export function inkRoom(canvas, slabs) {
     if (!from || reducedMotion()) { s.spread = FULL; paint(); return; }
     s.from = from; s.spread = 0;
     const began = performance.now();
-    run('ink-pour', 30, (now) => {
-      const t = Math.min(1, (now - began) / 1700);
+    run('ink-pour', 20, (now) => {
+      const t = Math.min(1, (now - began) / 1500);
       s.spread = t === 1 ? FULL : 0.02 + 2.7 * (t * t * (1.6 - 0.6 * t));       // slow out of the cover, then away
       paint(t === 1 ? 1 : ROUGH);
       return t < 1;

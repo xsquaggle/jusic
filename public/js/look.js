@@ -31,9 +31,9 @@ function barShape(w, h) {
 const pocket = (w, h) => [[w / 2, h / 2, w / 2, h / 2, w * 0.11], [w / 2, h / 2, w * 0.445, h * 0.445, w * 0.08, 1]];
 
 export function initLook() {
-  const slabs = [['.sidebar', 0.46], ['.main', 0.25], ['.rail', 0.42]].map(([sel, dim]) => ({ el: $(sel), radius: 34, dim }));
-  room = inkRoom($('#ink'), () => [...slabs, { el: $('#playbar'), radius: 44, dim: 0.5 }]);
-  for (const { el } of slabs) glass(el, { radius: 34, rim: 13, body: 0.2, bleed: 36, pour: true });
+  const slabs = [['.sidebar', 0.46], ['.main', 0.23], ['.rail', 0.42]].map(([sel, dim]) => ({ el: $(sel), radius: 34, dim }));
+  room = inkRoom($('#ink'), () => [...slabs, { el: $('#playbar'), radius: 40, dim: 0.34, trim: [0.23, 0.05] }]);
+  for (const { el } of slabs) glass(el, { radius: 34, rim: 13, body: 0.2, bleed: 36 });
   glass($('#playbar'), { shape: barShape, rim: 19, body: 0.46, bleed: 40, pour: true });
   for (const el of [$('#hero-art'), $('.np-art-wrap')]) glass(el, { rim: 17, body: 0.5, bleed: 30, shape: pocket });
   glass($('.search'), { radius: 22, rim: 8, body: 0.2, bleed: 14 });
@@ -72,7 +72,7 @@ export const stage = {
 
 /* ------------------------------------------------------------- colours --- */
 
-const shown = { art: undefined, set: null };
+const shown = { art: undefined, set: null, at: 0 };
 
 function dress(p) {
   const root = document.documentElement.style;
@@ -84,8 +84,9 @@ function dress(p) {
 export async function retune(track) {
   const art = track?.art || null;
   if (shown.art === art || !room) return;
-  const first = shown.art === undefined;
-  shown.art = art;
+  const first = shown.art === undefined, rushed = performance.now() - shown.at < 1600;
+  shown.art = art; shown.at = performance.now();
+  if (rushed) { await new Promise((done) => setTimeout(done, 420)); if (shown.art !== art) return; }       // skipping through songs: the room waits for the one you stop at
   let image = null;
   if (art) { image = new Image(); image.src = artUrl(art); try { await image.decode(); } catch { image = null; } }
   if (shown.art !== art) return;                                // another track took over meanwhile
@@ -98,8 +99,8 @@ export async function retune(track) {
   shown.set = next;
   if (!old || reducedMotion()) { dress(next); return; }
   const began = performance.now();
-  run('dress', 12, (now) => {
-    const t = Math.min(1, (now - began) / 1100), k = t * t * (3 - 2 * t);
+  run('dress', 3, (now) => {                                   // few steps on purpose: each one repaints every tinted thing in the window, and the pour covers them
+    const t = Math.min(1, (now - began) / 900), k = t * t * (3 - 2 * t);
     dress(Object.fromEntries(Object.keys(next).map((name) => [name, next[name].map((v, i) => old[name][i] + (v - old[name][i]) * k)])));
     return t < 1;
   });
